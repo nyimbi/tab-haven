@@ -166,4 +166,4 @@ The tests cover URL cleanup, duplicate detection, the whitelist, rule matching, 
 
 ## License
 
-[MIT](LICENSE). The archived third-party files in `sources/` keep their own licenses, listed in `sources/INDEX.md`.
+[MIT](LICENSE). Quoted third-party material in `sources/` keeps its own license, noted in the excerpt file.
