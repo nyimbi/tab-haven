@@ -163,3 +163,7 @@ The tests cover URL cleanup, duplicate detection, the whitelist, rule matching, 
 | `popup.*` | Toolbar popup |
 | `tools/memory-permission.js` | Adds or removes the `debugger` permission |
 | `docs/research/`, `sources/` | Decisions and archived references |
+
+## License
+
+[MIT](LICENSE). The archived third-party files in `sources/` keep their own licenses, listed in `sources/INDEX.md`.
