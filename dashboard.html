@@ -90,6 +90,7 @@
             <option value="window">Window</option>
             <option value="status">Status</option>
             <option value="duplicates">Duplicate count</option>
+            <option value="heap" id="sort-heap" hidden>JS heap</option>
           </select>
         </label>
 
@@ -180,6 +181,49 @@
       </div>
     </section>
 
+    <section class="panel extras-panel">
+      <details>
+        <summary>Group rules <span class="muted" id="rules-count"></span></summary>
+        <form id="rule-form" class="inline-form">
+          <select id="rule-match" class="select select-small" aria-label="Match type">
+            <option value="title_contains">Title contains</option>
+            <option value="title_regex">Title regex</option>
+            <option value="url_contains">URL contains</option>
+            <option value="url_regex">URL regex</option>
+            <option value="domain">Domain</option>
+          </select>
+          <input id="rule-pattern" class="text-input" placeholder="Pattern" aria-label="Pattern" spellcheck="false">
+          <input id="rule-group" class="text-input" placeholder="Group name" aria-label="Group name" maxlength="40">
+          <label class="check-label"><input type="checkbox" id="rule-auto"> Auto-apply</label>
+          <button type="submit" class="btn btn-small btn-primary">Add rule</button>
+          <button type="button" id="rules-apply" class="btn btn-small">Apply now</button>
+        </form>
+        <ul id="rule-list" class="item-list"></ul>
+        <p class="muted">The first matching rule wins. A new group needs two matching tabs in a window. Auto-apply leaves tabs you have already grouped alone.</p>
+      </details>
+
+      <details>
+        <summary>Duplicate whitelist <span class="muted" id="white-count"></span></summary>
+        <form id="white-form" class="inline-form">
+          <input id="white-domain" class="text-input" placeholder="example.com" aria-label="Domain" spellcheck="false">
+          <button type="submit" class="btn btn-small btn-primary">Add domain</button>
+          <button type="button" id="white-selected" class="btn btn-small">Add domains of selected tabs</button>
+        </form>
+        <ul id="white-list" class="item-list"></ul>
+        <p class="muted">Tabs on these domains and their subdomains are never counted or closed as duplicates.</p>
+      </details>
+
+      <details>
+        <summary>Memory (debugger, opt-in)</summary>
+        <div class="inline-form">
+          <label class="check-label"><input type="checkbox" id="heap-enabled"> Show JS heap column</label>
+          <button type="button" id="heap-measure" class="btn btn-small" disabled>Measure selected</button>
+          <span class="muted" id="heap-status" role="status"></span>
+        </div>
+        <p class="muted">Needs the debugger permission, which Chrome does not allow to be requested at runtime. Run <code>npm run memory:on</code>, then reload the extension. While measuring, Chrome shows a debugging banner. The figure is JavaScript heap only, not total tab memory, and tabs sharing a renderer process report a shared figure.</p>
+      </details>
+    </section>
+
     <section class="panel table-panel">
       <div class="table-head">
         <div>
@@ -188,7 +232,7 @@
         </div>
         <div class="table-head-note muted">
           <span class="dot" aria-hidden="true"></span>
-          CPU / memory / page size aren’t exposed by Chrome’s tab APIs
+          CPU, total memory and page size aren’t exposed by Chrome’s tab APIs
         </div>
       </div>
 
@@ -204,6 +248,7 @@
               <th class="col-window">Win</th>
               <th class="col-accessed">Last accessed</th>
               <th class="col-age">First seen</th>
+              <th class="col-heap" id="th-heap" hidden>JS heap</th>
               <th class="col-status">Status</th>
             </tr>
           </thead>

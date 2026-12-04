@@ -37,7 +37,8 @@
     stripTrackingForDuplicates: true,
     confirmBulkClose: true,
     groupRules: [],
-    dupeWhitelist: []
+    dupeWhitelist: [],
+    heapEnabled: false
   };
 
   function defaultConfig() {
@@ -101,15 +102,22 @@
     return rules.map((r, i) => normalizeRule(r, i)).filter((r) => r.pattern);
   }
 
+  // Accepts bare domains, *.example.com, host/path, or full URLs. '' if unusable.
+  function normalizeDomainEntry(entry) {
+    let e = String(entry || '').trim().toLowerCase().replace(/^\*\./, '');
+    if (!e || /\s/.test(e)) return '';
+    const u = parseUrl(e.includes('://') ? e : 'http://' + e);
+    return u ? u.hostname.replace(/^www\./, '') : '';
+  }
+
+  function normalizeWhitelist(list) {
+    if (!Array.isArray(list)) return [];
+    return Array.from(new Set(list.map(normalizeDomainEntry).filter(Boolean))).sort();
+  }
+
   function domainMatchesEntry(domain, entry) {
     const d = (domain || '').toLowerCase().replace(/^www\./, '');
-    let e = (entry || '').toLowerCase().trim();
-    if (!e) return false;
-    // Accept full URLs, *.example.com, or bare domains.
-    if (e.includes('://')) {
-      try { e = new URL(e).hostname.toLowerCase(); } catch (_) { /* keep */ }
-    }
-    e = e.replace(/^\*\./, '').replace(/^www\./, '');
+    const e = normalizeDomainEntry(entry);
     if (!d || !e) return false;
     return d === e || d.endsWith('.' + e);
   }
@@ -166,6 +174,30 @@
       if (matchRule(tab, rule)) return rule;
     }
     return null;
+  }
+
+  // Human-readable reason a rule cannot be saved, or '' if it is fine.
+  function ruleError(rule) {
+    const r = normalizeRule(rule, 0);
+    if (!r.pattern) return 'Enter a pattern.';
+    if (r.match.endsWith('_regex')) {
+      try { new RegExp(r.pattern, 'i'); } catch (e) { return 'Invalid regular expression.'; }
+    }
+    if (r.match === 'domain' && !normalizeDomainEntry(r.pattern)) return 'Invalid domain.';
+    return '';
+  }
+
+  function isMeasurableUrl(raw) {
+    const u = parseUrl(raw);
+    return !!u && ['http:', 'https:', 'file:'].includes(u.protocol);
+  }
+
+  function formatBytes(n) {
+    if (typeof n !== 'number' || !isFinite(n) || n < 0) return '—';
+    if (n < 1024) return Math.round(n) + ' B';
+    if (n < 1024 * 1024) return Math.round(n / 1024) + ' KB';
+    if (n < 1024 * 1024 * 1024) return (n / (1024 * 1024)).toFixed(1) + ' MB';
+    return (n / (1024 * 1024 * 1024)).toFixed(2) + ' GB';
   }
 
   function canonicalizeUrl(raw, opts) {
@@ -280,11 +312,23 @@
     const firstSeen = (opts && opts.firstSeen) || {};
     const dupCounts = (opts && opts.dupCounts) || {};
 
+    const heap = (opts && opts.heap) || {};
+
     const decorated = tabs.map((t, i) => ({ t, i }));
     decorated.sort((A, B) => {
       const a = A.t;
       const b = B.t;
       let c = 0;
+      if (key === 'heap') {
+        // Unmeasured tabs go last in both directions.
+        const ha = heap[a.id] && heap[a.id].usedSize;
+        const hb = heap[b.id] && heap[b.id].usedSize;
+        const ma = typeof ha === 'number';
+        const mb = typeof hb === 'number';
+        if (ma !== mb) return ma ? -1 : 1;
+        c = ma ? compare(ha, hb) : 0;
+        return c !== 0 ? c * dir : compare(A.i, B.i);
+      }
       switch (key) {
         case 'title':
           c = compare(normalizeText(a.title), normalizeText(b.title));
@@ -461,6 +505,11 @@
     normalizeRules,
     domainMatchesEntry,
     isDomainWhitelisted,
+    normalizeDomainEntry,
+    normalizeWhitelist,
+    ruleError,
+    isMeasurableUrl,
+    formatBytes,
     matchRule,
     ruleGroupName,
     matchingRuleForTab

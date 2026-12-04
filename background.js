@@ -111,12 +111,17 @@ async function runAutoSleep() {
   return { discarded, considered: toDiscard.length };
 }
 
+function hasDebuggerPermission() {
+  return chrome.permissions.contains({ permissions: ['debugger'] });
+}
+
 async function getState() {
-  const [tabs, groups, firstSeen, cfg] = await Promise.all([
+  const [tabs, groups, firstSeen, cfg, heapAvailable] = await Promise.all([
     chrome.tabs.query({}),
     chrome.tabGroups.query({}).catch(() => []),
     readFirstSeen(),
-    readConfig()
+    readConfig(),
+    hasDebuggerPermission()
   ]);
 
   const dupMap = TH.computeDuplicateMap(tabs, {
@@ -141,6 +146,7 @@ async function getState() {
       count: group.length
     })),
     dupCounts,
+    heapAvailable,
     now: Date.now()
   };
 }
@@ -191,6 +197,16 @@ async function ungroupTabs(tabIds) {
   return { ungrouped: ids.length };
 }
 
+// Without createProperties, Chrome moves the tabs into the current window.
+async function createGroup(windowId, tabIds, name) {
+  const groupId = await chrome.tabs.group({ tabIds, createProperties: { windowId } });
+  await chrome.tabGroups.update(groupId, {
+    title: String(name).slice(0, 40),
+    color: TH.colorForGroupName(name)
+  });
+  return groupId;
+}
+
 async function groupTabsByMode(mode, scopeTabIds) {
   const tabs = await chrome.tabs.query({});
   const scope = Array.isArray(scopeTabIds) && scopeTabIds.length > 0
@@ -219,11 +235,7 @@ async function groupTabsByMode(mode, scopeTabIds) {
     for (const [windowId, ids] of byWindow.entries()) {
       if (ids.length < 1) continue;
       try {
-        const groupId = await chrome.tabs.group({ tabIds: ids });
-        await chrome.tabGroups.update(groupId, {
-          title: String(name).slice(0, 40),
-          color: TH.colorForGroupName(name)
-        });
+        await createGroup(windowId, ids, name);
         groupsCreated += 1;
         tabsGrouped += ids.length;
       } catch (e) {
@@ -234,121 +246,124 @@ async function groupTabsByMode(mode, scopeTabIds) {
   return { groupsCreated, tabsGrouped };
 }
 
-async function applyGroupRules(scopeTabIds) {
-  const cfg = await readConfig();
-  const rules = TH.normalizeRules(cfg.groupRules || []);
-  if (rules.length === 0) return { applied: 0, groupsCreated: 0 };
-
-  const tabs = await chrome.tabs.query({});
-  const scope = Array.isArray(scopeTabIds) && scopeTabIds.length > 0 ? new Set(scopeTabIds) : null;
-  const targets = tabs.filter((t) => !scope || scope.has(t.id));
-
-  const buckets = new Map();
-  for (const tab of targets) {
-    if (!tab.id) continue;
-    if (tab.pinned) continue;
-    const rule = TH.matchingRuleForTab(tab, rules);
-    if (!rule) continue;
-    const name = TH.ruleGroupName(tab, rule);
-    const key = String(name).slice(0, 40);
-    if (!buckets.has(key)) buckets.set(key, []);
-    buckets.get(key).push(tab);
-  }
-
-  let groupsCreated = 0;
-  let tabsGrouped = 0;
-  for (const [name, members] of buckets.entries()) {
-    if (members.length < 2) continue;
-    const byWindow = new Map();
-    for (const t of members) {
-      if (!byWindow.has(t.windowId)) byWindow.set(t.windowId, []);
-      byWindow.get(t.windowId).push(t.id);
-    }
-    for (const [windowId, ids] of byWindow.entries()) {
-      if (ids.length < 2) continue;
-      try {
-        const groupId = await chrome.tabs.group({ tabIds: ids });
-        await chrome.tabGroups.update(groupId, {
-          title: String(name).slice(0, 40),
-          color: TH.colorForGroupName(name)
-        });
-        groupsCreated += 1;
-        tabsGrouped += ids.length;
-      } catch (e) {
-        // ignore
-      }
-    }
-  }
-  return { applied: tabsGrouped, groupsCreated };
+// Rule grouping runs one at a time so tabs loading together cannot each
+// create their own copy of the same group.
+let ruleQueue = Promise.resolve();
+function enqueueRuleWork(fn) {
+  const run = ruleQueue.then(fn);
+  ruleQueue = run.catch(() => {});
+  return run;
 }
 
-async function applyAutoGroupRulesForTab(tabId) {
-  try {
+// Joins the window's existing group of that name, else creates one for 2+ tabs.
+async function placeInRuleGroup(windowId, name, members) {
+  const groups = await chrome.tabGroups.query({ windowId });
+  const existing = groups.find((g) => (g.title || '') === name);
+  const ids = members.filter((t) => !existing || t.groupId !== existing.id).map((t) => t.id);
+  if (existing) {
+    if (ids.length > 0) await chrome.tabs.group({ tabIds: ids, groupId: existing.id });
+    return { created: 0, grouped: ids.length };
+  }
+  if (ids.length < 2) return { created: 0, grouped: 0 };
+  await createGroup(windowId, ids, name);
+  return { created: 1, grouped: ids.length };
+}
+
+function bucketByRule(tabs, rules) {
+  const buckets = new Map();
+  for (const tab of tabs) {
+    if (!tab.id || tab.pinned) continue;
+    const rule = TH.matchingRuleForTab(tab, rules);
+    if (!rule) continue;
+    const name = String(TH.ruleGroupName(tab, rule)).slice(0, 40);
+    const key = JSON.stringify([tab.windowId, name]);
+    if (!buckets.has(key)) buckets.set(key, { windowId: tab.windowId, name, members: [] });
+    buckets.get(key).members.push(tab);
+  }
+  return Array.from(buckets.values());
+}
+
+async function applyGroupRules(scopeTabIds) {
+  return enqueueRuleWork(async () => {
     const cfg = await readConfig();
-    const rules = TH.normalizeRules(cfg.groupRules || []).filter((r) => r.auto);
+    const rules = TH.normalizeRules(cfg.groupRules).filter((r) => r.enabled);
+    if (rules.length === 0) return { applied: 0, groupsCreated: 0 };
+    const tabs = await chrome.tabs.query({ windowType: 'normal' });
+    const scope = Array.isArray(scopeTabIds) && scopeTabIds.length > 0 ? new Set(scopeTabIds) : null;
+    let applied = 0;
+    let groupsCreated = 0;
+    for (const b of bucketByRule(tabs.filter((t) => !scope || scope.has(t.id)), rules)) {
+      try {
+        const r = await placeInRuleGroup(b.windowId, b.name, b.members);
+        applied += r.grouped;
+        groupsCreated += r.created;
+      } catch (e) {
+        // A tab may have closed mid-run; carry on with the other buckets.
+      }
+    }
+    return { applied, groupsCreated };
+  });
+}
+
+// Auto rules only touch ungrouped tabs, so manual grouping is never overridden.
+async function applyAutoGroupRulesForTab(tabId) {
+  return enqueueRuleWork(async () => {
+    const cfg = await readConfig();
+    const rules = TH.normalizeRules(cfg.groupRules).filter((r) => r.enabled && r.auto);
     if (rules.length === 0) return;
     const tab = await chrome.tabs.get(tabId);
-    if (!tab || !tab.id || tab.pinned) return;
-    const rule = TH.matchingRuleForTab(tab, rules);
-    if (!rule) return;
-    const name = String(TH.ruleGroupName(tab, rule)).slice(0, 40);
-    // Find existing group with same name in same window.
-    const groups = await chrome.tabGroups.query({ windowId: tab.windowId });
-    const existing = groups.find((g) => (g.title || '') === name);
-    if (existing) {
-      await chrome.tabs.group({ tabIds: [tab.id], groupId: existing.id });
-      return;
-    }
-    // Only create a new group if another matching tab exists (avoid singletons).
-    const tabs = await chrome.tabs.query({ windowId: tab.windowId });
-    const matches = tabs.filter((t) => t.id !== tab.id && !t.pinned && TH.matchRule(t, rule));
-    if (matches.length < 1) return;
-    const groupId = await chrome.tabs.group({ tabIds: [tab.id, matches[0].id] });
-    await chrome.tabGroups.update(groupId, { title: name, color: TH.colorForGroupName(name) });
-  } catch (e) {
-    // ignore
+    if (!tab || tab.pinned || tab.groupId !== -1) return;
+    const tabs = await chrome.tabs.query({ windowId: tab.windowId, windowType: 'normal' });
+    const bucket = bucketByRule(tabs.filter((t) => t.groupId === -1), rules)
+      .find((b) => b.members.some((t) => t.id === tab.id));
+    if (bucket) await placeInRuleGroup(bucket.windowId, bucket.name, bucket.members);
+  });
+}
+
+const HEAP_TIMEOUT_MS = 5000;
+
+function withTimeout(promise, ms) {
+  let timer;
+  const limit = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error('Timed out')), ms);
+  });
+  return Promise.race([promise, limit]).finally(() => clearTimeout(timer));
+}
+
+async function measureHeapForTab(id) {
+  const tab = await chrome.tabs.get(id);
+  if (tab.discarded) return { error: 'Sleeping' };
+  if (!TH.isMeasurableUrl(tab.url)) return { error: 'Internal page' };
+  const target = { tabId: id };
+  await withTimeout(chrome.debugger.attach(target, '1.3'), HEAP_TIMEOUT_MS);
+  try {
+    const command = (method) => withTimeout(chrome.debugger.sendCommand(target, method), HEAP_TIMEOUT_MS);
+    // Chrome rejects Runtime.getHeapUsage from extensions; Performance metrics are allowed.
+    await command('Performance.enable');
+    const { metrics } = await command('Performance.getMetrics');
+    const value = (name) => (metrics.find((m) => m.name === name) || {}).value;
+    const usedSize = value('JSHeapUsedSize');
+    if (typeof usedSize !== 'number') return { error: 'Chrome returned no heap metric' };
+    return { usedSize, totalSize: value('JSHeapTotalSize'), url: tab.url, measuredAt: Date.now() };
+  } finally {
+    await chrome.debugger.detach(target).catch(() => {});
   }
 }
 
 async function measureHeapForTabs(tabIds) {
   const ids = Array.isArray(tabIds) ? tabIds.filter((id) => id != null) : [];
   if (ids.length === 0) return { results: {}, error: 'No tabs selected.' };
-
-  const hasDebugger = await chrome.permissions.contains({ permissions: ['debugger'] });
-  if (!hasDebugger) {
-    return { results: {}, error: 'Debugger permission not granted. Enable memory measurement first.' };
+  const cfg = await readConfig();
+  if (!cfg.heapEnabled) return { results: {}, error: 'Memory measurement is switched off.' };
+  if (!(await hasDebuggerPermission())) {
+    return { results: {}, error: 'This build has no debugger permission. Run: npm run memory:on' };
   }
-
   const results = {};
   for (const id of ids) {
     try {
-      const tab = await chrome.tabs.get(id);
-      if (!tab || !tab.id) {
-        results[id] = { error: 'Tab not found' };
-        continue;
-      }
-      const url = tab.url || '';
-      if (url.startsWith('chrome://') || url.startsWith('chrome-extension://') || url.startsWith('edge://') || url.startsWith('about:')) {
-        results[id] = { error: 'Internal page' };
-        continue;
-      }
-      const target = { tabId: id };
-      await chrome.debugger.attach(target, '1.3');
-      try {
-        // Runtime.getHeapUsage does not require Runtime.enable, but enabling is harmless.
-        const heap = await chrome.debugger.sendCommand(target, 'Runtime.getHeapUsage');
-        results[id] = {
-          usedSize: heap && typeof heap.usedSize === 'number' ? heap.usedSize : null,
-          totalSize: heap && typeof heap.totalSize === 'number' ? heap.totalSize : null,
-          measuredAt: Date.now()
-        };
-      } finally {
-        try { await chrome.debugger.detach(target); } catch (_) {}
-      }
+      results[id] = await measureHeapForTab(id);
     } catch (e) {
-      // Ensure detach on failure.
-      try { await chrome.debugger.detach({ tabId: id }); } catch (_) {}
-      results[id] = { error: String(e && e.message || e) };
+      results[id] = { error: String((e && e.message) || e) };
     }
   }
   return { results };
@@ -467,6 +482,8 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       case 'setConfig': {
         const cfg = await readConfig();
         const next = { ...cfg, ...(msg.patch || {}) };
+        next.groupRules = TH.normalizeRules(next.groupRules);
+        next.dupeWhitelist = TH.normalizeWhitelist(next.dupeWhitelist);
         await writeConfig(next);
         await syncAutoSleepAlarm();
         return { config: next };

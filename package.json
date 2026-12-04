@@ -1,9 +1,11 @@
 {
   "name": "tab-haven",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Chrome extension: search, group, sort, sleep, and dedupe tabs.",
   "scripts": {
-    "test": "node tests/run.js"
+    "test": "node tests/run.js",
+    "memory:on": "node tools/memory-permission.js on",
+    "memory:off": "node tools/memory-permission.js off"
   }
 }

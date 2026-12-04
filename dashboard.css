@@ -964,3 +964,17 @@ input[type="checkbox"] {
   .col-accessed { display: none; }
   .search { padding-right: 100px; }
 }
+
+/* Rules, whitelist, memory */
+.extras-panel { margin-bottom: 14px; display: flex; flex-direction: column; gap: 10px; padding: 14px 18px; }
+.extras-panel summary { cursor: pointer; font-weight: 600; }
+.extras-panel p { margin: 8px 0 4px; }
+.inline-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.text-input { font: inherit; font-size: 13px; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--radius-xs); background: var(--surface); color: var(--ink); min-width: 180px; }
+.text-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.check-label { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; }
+.item-list { list-style: none; margin: 8px 0 0; padding: 0; }
+.item-list li { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-top: 1px solid var(--line-light); }
+.item-text { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 13px; }
+.col-heap { width: 96px; font-variant-numeric: tabular-nums; font-size: 12px; }
+[hidden].col-heap { display: none; }

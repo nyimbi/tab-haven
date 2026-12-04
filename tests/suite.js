@@ -200,6 +200,61 @@ function loadTH(src) {
     ck('color deterministic', TH.colorForGroupName('github.com') === c);
   }
 
+  // ---------- group rules ----------
+  {
+    const tab = { title: 'PROJ-12 Fix login - Jira', url: 'https://acme.atlassian.net/browse/PROJ-12' };
+    const m = (match, pattern) => TH.matchRule(tab, { match, pattern });
+    ck('rule title contains', m('title_contains', 'jira'));
+    ck('rule title regex', m('title_regex', 'proj-\\d+'));
+    ck('rule url contains', m('url_contains', '/browse/'));
+    ck('rule url regex', m('url_regex', 'atlassian\\.net'));
+    ck('rule domain covers subdomain', m('domain', 'atlassian.net'));
+    ck('rule domain rejects suffix lookalike', !m('domain', 'sian.net'));
+    ck('rule invalid regex never matches', !m('title_regex', '('));
+    ck('rule disabled never matches', !TH.matchRule(tab, { pattern: 'jira', enabled: false }));
+    ck('rule error invalid regex', TH.ruleError({ match: 'url_regex', pattern: '(' }) !== '');
+    ck('rule error empty', TH.ruleError({ pattern: ' ' }) !== '');
+    ck('rule ok', TH.ruleError({ pattern: 'jira' }) === '');
+    ck('first matching rule wins', TH.matchingRuleForTab(tab, [
+      { pattern: 'nomatch', groupName: 'a' }, { pattern: 'jira', groupName: 'b' }, { pattern: 'proj', groupName: 'c' }
+    ]).groupName === 'b');
+    ck('domain rule names group after domain',
+      TH.ruleGroupName(tab, { match: 'domain', pattern: 'atlassian.net' }) === 'acme.atlassian.net');
+  }
+
+  // ---------- duplicate whitelist ----------
+  {
+    ck('entry from url', TH.normalizeDomainEntry('https://www.Example.com/a?b') === 'example.com');
+    ck('entry from wildcard', TH.normalizeDomainEntry('*.example.com') === 'example.com');
+    ck('entry with path', TH.normalizeDomainEntry('example.com/a') === 'example.com');
+    ck('entry junk', TH.normalizeDomainEntry('not a domain') === '');
+    ck('whitelist dedupes', TH.normalizeWhitelist(['b.com', 'www.b.com', '', 'a.com']).join() === 'a.com,b.com');
+    const tabs = [
+      { id: 1, url: 'https://docs.example.com/a' }, { id: 2, url: 'https://docs.example.com/a' },
+      { id: 3, url: 'https://other.com/a' }, { id: 4, url: 'https://other.com/a' }
+    ];
+    const d = TH.computeDuplicateMap(tabs, { whitelist: ['example.com'] });
+    ck('whitelisted subdomain skipped', d.size === 1 && Array.from(d.values())[0][0].id === 3);
+  }
+
+  // ---------- heap ----------
+  {
+    const tabs = [{ id: 1 }, { id: 2 }, { id: 3 }, { id: 4 }];
+    const heap = { 1: { usedSize: 10 }, 3: { usedSize: 30 }, 4: { error: 'x' } };
+    const order = (dir) => TH.sortTabs(tabs, { key: 'heap', dir, heap }).map((t) => t.id).join();
+    ck('heap sort desc, unmeasured last', order('desc') === '3,1,2,4', order('desc'));
+    ck('heap sort asc, unmeasured last', order('asc') === '1,3,2,4', order('asc'));
+    ck('formatBytes', TH.formatBytes(5 * 1024 * 1024) === '5.0 MB' && TH.formatBytes(undefined) === '—');
+    ck('measurable urls', TH.isMeasurableUrl('https://a.com') && !TH.isMeasurableUrl('chrome://x'));
+
+    const { setDebugger } = require('../tools/memory-permission.js');
+    const manifest = JSON.parse(read('manifest.json'));
+    ck('shipped manifest has no debugger', !manifest.permissions.includes('debugger'));
+    const on = setDebugger(setDebugger(manifest, true), true);
+    ck('opt-in adds debugger once', on.permissions.filter((p) => p === 'debugger').length === 1);
+    ck('opt-out restores permissions', setDebugger(on, false).permissions.join() === manifest.permissions.join());
+  }
+
   console.log('tab_haven: ' + pass + ' passed, ' + fail + ' failed');
   if (fail > 0) process.exit(1);
 })();

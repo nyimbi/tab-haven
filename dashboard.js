@@ -27,7 +27,25 @@
     checkMaster: document.getElementById('check-master'),
     body: document.getElementById('tab-body'),
     empty: document.getElementById('empty'),
-    selectionInfo: document.getElementById('selection-info')
+    selectionInfo: document.getElementById('selection-info'),
+    rulesCount: document.getElementById('rules-count'),
+    ruleForm: document.getElementById('rule-form'),
+    ruleMatch: document.getElementById('rule-match'),
+    rulePattern: document.getElementById('rule-pattern'),
+    ruleGroup: document.getElementById('rule-group'),
+    ruleAuto: document.getElementById('rule-auto'),
+    rulesApply: document.getElementById('rules-apply'),
+    ruleList: document.getElementById('rule-list'),
+    whiteCount: document.getElementById('white-count'),
+    whiteForm: document.getElementById('white-form'),
+    whiteDomain: document.getElementById('white-domain'),
+    whiteSelected: document.getElementById('white-selected'),
+    whiteList: document.getElementById('white-list'),
+    heapEnabled: document.getElementById('heap-enabled'),
+    heapMeasure: document.getElementById('heap-measure'),
+    heapStatus: document.getElementById('heap-status'),
+    heapHeader: document.getElementById('th-heap'),
+    sortHeap: document.getElementById('sort-heap')
   };
 
   const state = {
@@ -44,7 +62,10 @@
     sortDir: 'desc',
     filterType: 'all',
     query: '',
-    renderToken: 0
+    renderToken: 0,
+    heap: {},
+    windowNumbers: new Map(),
+    heapAvailable: false
   };
 
   function send(msg) {
@@ -110,7 +131,8 @@
       dir: state.sortDir,
       now: now,
       firstSeen: state.firstSeen,
-      dupCounts: state.dupCounts
+      dupCounts: state.dupCounts,
+      heap: state.heap
     });
     return tabs;
   }
@@ -130,6 +152,7 @@
     const n = state.selected.size;
     els.selectionInfo.textContent = n + ' selected';
     els.selectionInfo.classList.toggle('empty', n === 0);
+    els.heapMeasure.disabled = n === 0 || !heapOn();
     els.checkMaster.checked = state.visibleTabIds.length > 0 &&
       state.visibleTabIds.every((id) => state.selected.has(id));
     els.checkMaster.indeterminate = n > 0 && !els.checkMaster.checked;
@@ -160,6 +183,25 @@
     return '<span class="favicon placeholder" aria-hidden="true"></span>';
   }
 
+  function heapOn() {
+    return !!state.config.heapEnabled && state.heapAvailable;
+  }
+
+  function heapCellHtml(tab) {
+    if (!heapOn()) return '';
+    const h = state.heap[tab.id];
+    let text = '—';
+    let tip = 'Not measured';
+    if (h && h.error) {
+      text = 'n/a';
+      tip = h.error;
+    } else if (h) {
+      text = TH.formatBytes(h.usedSize);
+      tip = TH.formatBytes(h.totalSize) + ' allocated, measured ' + fmtTime(h.measuredAt);
+    }
+    return '<td class="col-heap" title="' + escapeHtml(tip) + '">' + escapeHtml(text) + '</td>';
+  }
+
   function rowHtml(tab, now) {
     const isDup = state.dupIds.has(tab.id);
     const selected = state.selected.has(tab.id);
@@ -168,7 +210,7 @@
     const firstSeen = state.firstSeen[String(tab.id)] || 0;
     const title = tab.title || tab.pendingUrl || tab.url || '(untitled)';
     const url = tab.url || tab.pendingUrl || '';
-    const win = tab.windowId || '';
+    const win = state.windowNumbers.get(tab.windowId) || '';
     const discarded = tab.discarded ? ' is-discarded' : '';
     const active = tab.active ? ' is-active' : '';
     const sel = selected ? ' selected' : '';
@@ -188,6 +230,7 @@
       '<td class="col-window">' + escapeHtml(String(win)) + '</td>' +
       '<td class="col-accessed"><span class="age-text" title="' + escapeHtml(fmtTime(lastAccessed)) + '">' + escapeHtml(relative(lastAccessed, now)) + '</span></td>' +
       '<td class="col-age"><span class="age-text" title="' + escapeHtml(fmtTime(firstSeen)) + '">' + escapeHtml(relative(firstSeen, now)) + '</span></td>' +
+      heapCellHtml(tab) +
       '<td class="col-status"><div class="badges">' + badgeHtml(tab) + '</div></td>' +
     '</tr>';
   }
@@ -251,9 +294,19 @@
     state.raw = resp;
     state.tabs = resp.tabs || [];
     state.groups = resp.groups || [];
+    // Chrome's window IDs are long and arbitrary; number them 1, 2, 3 instead.
+    const windowIds = Array.from(new Set(state.tabs.map((t) => t.windowId))).sort((a, b) => a - b);
+    state.windowNumbers = new Map(windowIds.map((id, i) => [id, i + 1]));
     state.firstSeen = resp.firstSeen || {};
     state.config = { ...TH.defaultConfig(), ...(resp.config || {}) };
     state.dupCounts = resp.dupCounts || {};
+
+    state.heapAvailable = !!resp.heapAvailable;
+    // A reading belongs to the page it was taken on.
+    const urls = new Map(state.tabs.map((t) => [t.id, t.url]));
+    for (const [id, h] of Object.entries(state.heap)) {
+      if (!urls.has(Number(id)) || (h.url && urls.get(Number(id)) !== h.url)) delete state.heap[id];
+    }
 
     state.dupIds = new Set();
     (resp.duplicates || []).forEach((d) => (d.tabIds || []).forEach((id) => state.dupIds.add(id)));
@@ -269,6 +322,154 @@
   function syncConfigUi() {
     els.autoSleepEnabled.checked = !!state.config.autoSleepEnabled;
     els.autoSleepMinutes.value = String(state.config.autoSleepMinutes || 60);
+    renderRules();
+    renderWhitelist();
+    syncHeapUi();
+  }
+
+  const MATCH_LABELS = {
+    title_contains: 'title contains',
+    title_regex: 'title regex',
+    url_contains: 'URL contains',
+    url_regex: 'URL regex',
+    domain: 'domain'
+  };
+
+  function renderRules() {
+    const rules = TH.normalizeRules(state.config.groupRules);
+    els.rulesCount.textContent = rules.length ? '(' + rules.length + ')' : '';
+    els.ruleList.innerHTML = rules.map((r, i) =>
+      '<li data-index="' + i + '">' +
+        '<label class="check-label"><input type="checkbox" data-rule-flag="enabled"' + (r.enabled ? ' checked' : '') + '> On</label>' +
+        '<label class="check-label"><input type="checkbox" data-rule-flag="auto"' + (r.auto ? ' checked' : '') + '> Auto</label>' +
+        '<span class="item-text">' + escapeHtml(MATCH_LABELS[r.match]) + ' <code>' + escapeHtml(r.pattern) + '</code> → ' +
+          escapeHtml(r.groupName || (r.match === 'domain' ? 'the domain' : r.name)) + '</span>' +
+        '<button type="button" class="btn btn-small" data-rule-up' + (i === 0 ? ' disabled' : '') + ' aria-label="Move rule up">↑</button>' +
+        '<button type="button" class="btn btn-small btn-danger" data-rule-delete>Delete</button>' +
+      '</li>').join('');
+  }
+
+  function renderWhitelist() {
+    const list = TH.normalizeWhitelist(state.config.dupeWhitelist);
+    els.whiteCount.textContent = list.length ? '(' + list.length + ')' : '';
+    els.whiteList.innerHTML = list.map((d) =>
+      '<li><span class="item-text"><code>' + escapeHtml(d) + '</code></span>' +
+      '<button type="button" class="btn btn-small btn-danger" data-white-delete="' + escapeHtml(d) + '">Remove</button></li>').join('');
+  }
+
+  function syncHeapUi() {
+    const on = heapOn();
+    els.heapEnabled.checked = !!state.config.heapEnabled;
+    els.heapHeader.hidden = !on;
+    els.sortHeap.hidden = !on;
+    els.heapMeasure.disabled = !on || state.selected.size === 0;
+    if (!on && state.sortKey === 'heap') {
+      state.sortKey = 'lastAccessed';
+      els.sortKey.value = state.sortKey;
+    }
+    if (state.config.heapEnabled && !state.heapAvailable) {
+      els.heapStatus.textContent = 'Debugger permission is not in this build.';
+    }
+  }
+
+  async function saveConfig(patch) {
+    const resp = await send({ type: 'setConfig', patch });
+    if (!resp || resp.error) console.error('Tab Haven: setConfig failed', resp && resp.error);
+    await refresh();
+  }
+
+  function addWhitelist(domains) {
+    return saveConfig({ dupeWhitelist: TH.normalizeWhitelist(state.config.dupeWhitelist.concat(domains)) });
+  }
+
+  function bindExtraEvents() {
+    els.ruleForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const rule = {
+        id: 'rule-' + Date.now().toString(36),
+        name: els.ruleGroup.value.trim() || els.rulePattern.value.trim().slice(0, 40),
+        match: els.ruleMatch.value,
+        pattern: els.rulePattern.value,
+        groupName: els.ruleGroup.value,
+        auto: els.ruleAuto.checked
+      };
+      const error = TH.ruleError(rule);
+      els.rulePattern.setCustomValidity(error);
+      if (error) {
+        els.rulePattern.reportValidity();
+        return;
+      }
+      els.ruleForm.reset();
+      await saveConfig({ groupRules: state.config.groupRules.concat(rule) });
+    });
+    els.rulePattern.addEventListener('input', () => els.rulePattern.setCustomValidity(''));
+    els.ruleMatch.addEventListener('change', () => els.rulePattern.setCustomValidity(''));
+
+    els.rulesApply.addEventListener('click', async () => {
+      const ids = getSelectedIds();
+      await send({ type: 'applyGroupRules', tabIds: ids.length > 0 ? ids : null });
+      await refresh();
+    });
+
+    els.ruleList.addEventListener('change', (e) => {
+      const flag = e.target.getAttribute('data-rule-flag');
+      if (!flag) return;
+      const rules = TH.normalizeRules(state.config.groupRules);
+      rules[Number(e.target.closest('li').dataset.index)][flag] = e.target.checked;
+      saveConfig({ groupRules: rules });
+    });
+    els.ruleList.addEventListener('click', (e) => {
+      const btn = e.target.closest('button');
+      if (!btn) return;
+      const i = Number(btn.closest('li').dataset.index);
+      const rules = TH.normalizeRules(state.config.groupRules);
+      if (btn.hasAttribute('data-rule-delete')) rules.splice(i, 1);
+      else if (i > 0) rules.splice(i - 1, 2, rules[i], rules[i - 1]);
+      saveConfig({ groupRules: rules });
+    });
+
+    els.whiteForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const domain = TH.normalizeDomainEntry(els.whiteDomain.value);
+      els.whiteDomain.setCustomValidity(domain ? '' : 'Enter a domain, for example example.com');
+      if (!domain) {
+        els.whiteDomain.reportValidity();
+        return;
+      }
+      els.whiteForm.reset();
+      await addWhitelist([domain]);
+    });
+    els.whiteDomain.addEventListener('input', () => els.whiteDomain.setCustomValidity(''));
+    els.whiteSelected.addEventListener('click', () => {
+      const domains = state.tabs
+        .filter((t) => state.selected.has(t.id) && TH.safeHostname(t.url))
+        .map((t) => TH.getDomain(t.url));
+      if (domains.length > 0) addWhitelist(domains);
+    });
+    els.whiteList.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-white-delete]');
+      if (!btn) return;
+      const gone = btn.getAttribute('data-white-delete');
+      saveConfig({ dupeWhitelist: state.config.dupeWhitelist.filter((d) => d !== gone) });
+    });
+
+    els.heapEnabled.addEventListener('change', () => {
+      els.heapStatus.textContent = '';
+      saveConfig({ heapEnabled: els.heapEnabled.checked });
+    });
+    els.heapMeasure.addEventListener('click', async () => {
+      const ids = getSelectedIds();
+      els.heapMeasure.disabled = true;
+      els.heapStatus.textContent = 'Measuring ' + ids.length + ' tabs…';
+      const resp = await send({ type: 'measureHeap', tabIds: ids });
+      const results = (resp && resp.results) || {};
+      Object.assign(state.heap, results);
+      const failed = Object.values(results).filter((r) => r.error).length;
+      els.heapStatus.textContent = resp && resp.error
+        ? resp.error
+        : 'Measured ' + (Object.keys(results).length - failed) + ', unavailable ' + failed + '.';
+      await refresh();
+    });
   }
 
   function syncFilterPills() {
@@ -487,5 +688,6 @@
   }, true);
 
   bindEvents();
+  bindExtraEvents();
   refresh();
 })();
