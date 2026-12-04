@@ -92,9 +92,17 @@ Tab Haven saves your open windows once a day and before it closes five or more t
 
 Press **Side panel** in the popup to keep search, your groups and a note box beside the page. Each group can be exported from there.
 
-### Export and backup
+### Export links
 
-Export selected or shown tabs, one group, or the archive as Markdown or JSON. **Settings > Backup** saves your settings, archive, notes and snoozed tabs to a file and imports it again. An import never turns on page text, auto-archive or memory measurement.
+Press **Export links** on the dashboard and choose all tabs, the selected ones, the ones shown, or one group. **Copy** puts them on the clipboard; **Download** saves a file. Pick links only (one address per line), Markdown or JSON. The side panel can copy or save each group, and the Library exports the archive.
+
+### Group by topic
+
+**Group by topic** on the dashboard asks Chrome's built-in model to suggest groups by subject. It takes your selected tabs, or else all tabs that aren't pinned or already grouped. You see the suggestions first, and can ungroup them afterwards. The model runs inside Chrome on your machine, so nothing is shipped with the extension and tab titles aren't sent anywhere. Chrome offers it only on [capable desktop machines](https://developer.chrome.com/docs/ai/prompt-api) (about 22 GB of free disk, and a good GPU or 16 GB of RAM) and downloads it the first time.
+
+### Backup
+
+**Settings > Backup** saves your settings, archive, notes and snoozed tabs to a file and imports it again. An import never turns on page text, auto-archive or memory measurement.
 
 ### Bookmark cleanup
 
@@ -229,6 +237,7 @@ The logic checks cover URL cleanup, duplicates, rules, ages, auto-archive choice
 |------|----------|
 | `shared.js`, `core.js` | Pure logic used by every surface and by the tests |
 | `features.js`, `db.js` | Archive, search, snooze, snapshots and the opt-in features; local database |
+| `export-ui.js`, `topics-ui.js` | Link export and topic grouping panels |
 | `organizer.js`, `bookmarks-ui.js` | Bookmark mirror, organizer and folder browser |
 | `library.*`, `sidepanel.*` | Library page and side panel |
 | `background.js` | Service worker: tab actions, auto-sleep, rules, memory readings |

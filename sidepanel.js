@@ -47,7 +47,7 @@
     }
     $('groups').innerHTML = Array.from(buckets).sort((a, b) => a[0].localeCompare(b[0])).map(([name, list]) =>
       '<details class="panel" data-name="' + esc(name) + '"' + (closed.has(name) ? '' : ' open') + '><summary>' + esc(name) + ' (' + list.length + ')</summary>' +
-      '<div class="inline-form"><button type="button" class="btn btn-small" data-export="md">Markdown</button><button type="button" class="btn btn-small" data-export="json">JSON</button></div>' +
+      '<div class="inline-form"><button type="button" class="btn btn-small" data-export="copy">Copy links</button><button type="button" class="btn btn-small" data-export="md">Markdown</button><button type="button" class="btn btn-small" data-export="json">JSON</button></div>' +
       list.map((t) => '<button type="button" class="hit" data-tab="' + t.id + '" data-window="' + t.windowId + '"><span class="hit-title">' + esc(t.title || t.url) + '</span><span class="hit-url">' + esc(TH.getDomain(t.url)) + '</span></button>').join('') +
       '</details>').join('');
     $('groups').querySelectorAll('details').forEach((d) => d.addEventListener('toggle', () => {
@@ -84,7 +84,11 @@
       const names = new Map(lastState.groups.map((g) => [g.id, g.title || '(unnamed group)']));
       const members = lastState.tabs.filter((t) => (names.get(t.groupId) || 'Ungrouped') === name)
         .map((t) => ({ ...t, note: lastState.notes[t.id] || '' }));
-      window.UI.exportTabs(members, lastState.groups, format, name);
+      if (format === 'copy') {
+        window.UI.copyTabs(members, lastState.groups, 'links', name).then(() => { e.target.textContent = 'Copied'; });
+      } else {
+        window.UI.exportTabs(members, lastState.groups, format, name);
+      }
       return;
     }
     const row = e.target.closest('[data-tab]');

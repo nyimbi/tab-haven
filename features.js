@@ -504,7 +504,34 @@ async function importData(text) {
   return { archive: data.archive.length, notes: data.notes.length, snoozed: data.snoozed.length };
 }
 
+// ---------- topics ----------
+async function groupExplicit(groups) {
+  return enqueueRuleWork(async () => {
+    const tabs = new Map((await chrome.tabs.query({ windowType: 'normal' })).map((t) => [t.id, t]));
+    const tabIds = [];
+    for (const g of groups || []) {
+      const windows = new Map();
+      for (const id of g.tabIds || []) {
+        const t = tabs.get(id);
+        if (!t || t.pinned) continue;
+        if (!windows.has(t.windowId)) windows.set(t.windowId, []);
+        windows.get(t.windowId).push(t);
+      }
+      for (const [windowId, members] of windows) {
+        try {
+          const done = await placeInRuleGroup(windowId, String(g.name).slice(0, 40), members);
+          if (done.grouped) tabIds.push(...members.map((t) => t.id));
+        } catch (e) {
+          // A tab may have closed since the preview.
+        }
+      }
+    }
+    return { grouped: tabIds.length, tabIds };
+  });
+}
+
 const FEATURES = {
+  groupExplicit: (m) => groupExplicit(m.groups),
   archiveTabs: (m) => archiveTabs(m.tabIds || [], m.reason === 'triage' ? 'triage' : 'manual'),
   restoreArchive: (m) => restoreArchive((e) => (m.ids || []).includes(e.id)),
   undoBatch: (m) => restoreArchive((e) => e.batchId === m.batchId),

@@ -14,3 +14,4 @@ Quoted in [chrome-extension-apis-excerpts.md](chrome-extension-apis-excerpts.md)
 |--------|-----|
 | Side panel API | https://developer.chrome.com/docs/extensions/reference/api/sidePanel |
 | Omnibox API | https://developer.chrome.com/docs/extensions/reference/api/omnibox |
+| Prompt API | https://developer.chrome.com/docs/ai/prompt-api |

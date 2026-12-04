@@ -156,11 +156,7 @@
             <option value="week">In a week</option>
           </select>
           <button id="act-note" class="btn btn-small">Note</button>
-          <select id="act-export" class="select select-small" aria-label="Export selected or shown tabs">
-            <option value="">Export…</option>
-            <option value="md">Markdown</option>
-            <option value="json">JSON</option>
-          </select>
+          <button id="act-export" class="btn btn-small">Export links</button>
           <button id="act-sleep" class="btn btn-small btn-primary">Sleep</button>
           <button id="act-ungroup" class="btn btn-small">Ungroup</button>
           <button id="act-close" class="btn btn-small btn-danger">Close</button>
@@ -211,6 +207,35 @@
     </section>
 
     <section class="panel extras-panel">
+      <details id="export-panel">
+        <summary>Export links</summary>
+        <div class="inline-form">
+          <select id="export-scope" class="select select-small" aria-label="Which tabs"></select>
+          <select id="export-format" class="select select-small" aria-label="Format">
+            <option value="links">Links only</option>
+            <option value="md">Markdown</option>
+            <option value="json">JSON</option>
+          </select>
+          <button type="button" id="export-copy" class="btn btn-small btn-primary">Copy</button>
+          <button type="button" id="export-download" class="btn btn-small">Download</button>
+          <span class="muted" id="export-status" role="status"></span>
+        </div>
+        <p class="muted">Internal Chrome pages are left out.</p>
+      </details>
+
+      <details id="topic-panel">
+        <summary>Group by topic (Chrome's built-in model)</summary>
+        <div class="inline-form">
+          <button type="button" id="topic-suggest" class="btn btn-small btn-primary">Suggest groups</button>
+          <button type="button" id="topic-stop" class="btn btn-small" hidden>Stop</button>
+          <button type="button" id="topic-apply" class="btn btn-small" hidden>Create ticked groups</button>
+          <button type="button" id="topic-undo" class="btn btn-small" hidden>Ungroup those</button>
+          <span class="muted" id="topic-status" role="status"></span>
+        </div>
+        <ul id="topic-list" class="item-list"></ul>
+        <p class="muted">Uses your selected tabs, or else all tabs that are not pinned or already grouped. The model runs inside Chrome on this machine. It can be wrong, so nothing changes until you create the groups. Chrome may need to download the model first.</p>
+      </details>
+
       <details>
         <summary>Group rules <span class="muted" id="rules-count"></span></summary>
         <form id="rule-form" class="inline-form">
@@ -304,6 +329,8 @@
   <script src="shared.js"></script>
   <script src="core.js"></script>
   <script src="ui.js"></script>
+  <script src="export-ui.js"></script>
+  <script src="topics-ui.js"></script>
   <script src="dashboard.js"></script>
 </body>
 </html>

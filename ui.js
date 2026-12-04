@@ -24,13 +24,21 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
 
-  function exportTabs(tabs, groups, format, name) {
+  function exportText(tabs, groups, format, name) {
     const titles = new Map(groups.map((g) => [g.id, g.title]));
     const rows = tabs.map((t) => ({ title: t.title, url: t.url, note: t.note, groupTitle: titles.get(t.groupId) || '' }));
-    const file = String(name).replace(/[^\w-]+/g, '-').slice(0, 40) || 'tabs';
-    if (format === 'json') download(file + '.json', TH.exportJson(rows), 'application/json');
-    else download(file + '.md', TH.exportMarkdown(rows, name), 'text/markdown');
+    if (format === 'json') return TH.exportJson(rows.filter((r) => TH.isArchivable(r.url)));
+    if (format === 'md') return TH.exportMarkdown(rows.filter((r) => TH.isArchivable(r.url)), name);
+    return TH.linkList(rows);
   }
+
+  function exportTabs(tabs, groups, format, name) {
+    const file = String(name).replace(/[^\w-]+/g, '-').slice(0, 40) || 'tabs';
+    const kind = { json: ['.json', 'application/json'], md: ['.md', 'text/markdown'] }[format] || ['.txt', 'text/plain'];
+    download(file + kind[0], exportText(tabs, groups, format, name), kind[1]);
+  }
+
+  const copyTabs = (tabs, groups, format, name) => navigator.clipboard.writeText(exportText(tabs, groups, format, name));
 
   const resultHtml = (r, i) =>
     '<button type="button" class="hit" data-result="' + i + '">' +
@@ -43,5 +51,5 @@
   const SNOOZE_OPTIONS = '<option value="">Snooze…</option><option value="later">In 3 hours</option>' +
     '<option value="tomorrow">Tomorrow 9:00</option><option value="monday">Monday 9:00</option><option value="week">In a week</option>';
 
-  root.UI = { send, esc, when, download, exportTabs, resultHtml, SNOOZE_OPTIONS, domain: (url) => TH.getDomain(url) };
+  root.UI = { send, esc, when, download, exportTabs, exportText, copyTabs, resultHtml, SNOOZE_OPTIONS, domain: (url) => TH.getDomain(url) };
 })(window);

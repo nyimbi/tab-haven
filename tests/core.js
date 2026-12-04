@@ -126,6 +126,18 @@ const ids = (list) => list.map((t) => t.id).join();
   ck('filing without rules does nothing', TH.planFiling(full, []).length === 0);
   ck('analysis honours skipped folders', TH.analyzeBookmarks(full, { now, years: 1, skip: ['11'] }).all.length === 2);
 
+  ck('link list unique, ordered, no internal pages',
+    TH.linkList([{ url: 'https://b.com' }, { url: 'chrome://x' }, { url: 'https://a.com' }, { url: 'https://b.com' }]) === 'https://b.com\nhttps://a.com');
+  const t3 = [{ id: 11 }, { id: 12 }, { id: 13 }];
+  const reply = TH.parseTopicReply('```json\n{"groups":[{"name":"A","tabs":[1,2,2,9,"3"]},{"name":"B","tabs":[2,3]},{"name":" ","tabs":[1]}]}\n```', t3);
+  ck('topic reply validated', JSON.stringify(reply) === JSON.stringify([{ name: 'A', tabIds: [11, 12] }, { name: 'B', tabIds: [13] }]), JSON.stringify(reply));
+  ck('topic reply garbage', TH.parseTopicReply('sorry', t3).length === 0);
+  const merged = TH.mergeTopicGroups([{ name: 'Rust', tabIds: [1] }, { name: 'rust', tabIds: [2] }, { name: 'Solo', tabIds: [3] }]);
+  ck('topic groups merge across batches, singles dropped', merged.length === 1 && merged[0].tabIds.join() === '1,2');
+  const batches = TH.topicBatches([{ id: 1, url: 'https://b.com' }, { id: 2, url: 'https://a.com' }, { id: 3, url: 'https://b.com/2' }], 2);
+  ck('topic batches keep sites together', batches.length === 2 && batches[0][0].id === 2 && batches[1][0].id === 3);
+  ck('topic prompt numbers tabs and offers names', TH.topicPrompt([{ title: 'x', url: 'https://a.com' }], ['Work']).includes('1. x (a.com)') && TH.topicPrompt([], ['Work']).includes('Work'));
+
   ck('public url', TH.isPublicHttpUrl('https://example.com/a') && TH.isPublicHttpUrl('http://8.8.8.8/'));
   for (const u of ['http://localhost/', 'http://127.0.0.1/', 'http://2130706433/', 'http://192.168.1.1/', 'http://172.20.0.1/',
     'http://169.254.169.254/', 'http://nas.local/', 'http://router/', 'http://[::1]/', 'file:///etc/hosts']) {

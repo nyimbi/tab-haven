@@ -188,8 +188,10 @@ async def check_archive(b: Browser, base: str) -> None:
 	await b.home.click('#toast-undo')
 	await b.home.wait_for_timeout(600)
 	assert [t for t in await b.tabs() if t['url'] == base + '?arch2'], 'dashboard undo failed'
+	await b.home.click('#act-export')
+	await b.home.select_option('#export-format', 'json')
 	async with b.home.expect_download() as info:
-		await b.home.select_option('#act-export', 'json')
+		await b.home.click('#export-download')
 	exported = json.loads(Path(await (await info.value).path()).read_text())
 	assert any(r['url'] == base + '?arch2' for r in exported)
 	await library.close()
@@ -387,6 +389,56 @@ async def check_mirror_and_organizer(b: Browser, base: str) -> None:
 	await library.close()
 
 
+async def check_links_and_topics(b: Browser, base: str) -> None:
+	ids = [await b.open(f'{base}?topic{n}') for n in (1, 2, 3)]
+	await b.home.evaluate('async i => { const g = await chrome.tabs.group({tabIds: [i]}); await chrome.tabGroups.update(g, {title: "Solo"}) }', ids[2])
+	dash = await b.page('dashboard.html')
+	await dash.wait_for_selector(f'.row-check[data-id="{ids[0]}"]')
+	await dash.evaluate('() => { window.copied = ""; navigator.clipboard.writeText = async (t) => { window.copied = t } }')
+	await dash.click('#export-panel summary')
+	await dash.click('#export-copy')
+	everything = (await dash.evaluate('window.copied')).split('\n')
+	web = {t['url'] for t in await b.tabs() if t['url'].startswith('http')}
+	assert set(everything) == web and len(everything) == len(web), everything
+	await dash.select_option('#export-scope', 'group:Solo')
+	await dash.click('#export-copy')
+	assert await dash.evaluate('window.copied') == f'{base}?topic3'
+	await dash.check(f'.row-check[data-id="{ids[0]}"]')
+	await dash.check(f'.row-check[data-id="{ids[1]}"]')
+	await dash.click('#act-export')
+	await dash.click('#export-copy')
+	assert sorted((await dash.evaluate('window.copied')).split('\n')) == [f'{base}?topic1', f'{base}?topic2']
+	async with dash.expect_download() as info:
+		await dash.click('#export-download')
+	assert (await info.value).suggested_filename == 'tabs.txt'
+
+	await dash.click('#topic-panel summary')
+	await dash.evaluate('() => { delete window.LanguageModel; window.LanguageModel = undefined }')
+	await dash.click('#topic-suggest')
+	assert 'not available' in await dash.inner_text('#topic-status')
+	# The model is the one thing faked here.
+	await dash.evaluate('''() => { window.LanguageModel = {
+		availability: async () => 'available',
+		create: async () => ({ prompt: async (text) => { window.asked = text;
+			const n = text.split('\\n').filter(l => /^\\d+\\. /.test(l)).map(l => parseInt(l));
+			return JSON.stringify({groups: [{name: 'Herons', tabs: n.concat(99)}]}) } }) } }''')
+	await dash.click('#topic-suggest')
+	await dash.wait_for_selector('#topic-list li')
+	assert not [t for t in await b.tabs() if t['id'] in ids[:2] and t['groupId'] != -1], 'preview grouped tabs'
+	await dash.click('#topic-apply')
+	await dash.wait_for_selector('#topic-undo:not([hidden])')
+	state = await b.send({'type': 'getState'})
+	herons = [g['id'] for g in state['groups'] if g['title'] == 'Herons']
+	assert herons and all(t['groupId'] in herons for t in state['tabs'] if t['id'] in ids[:2]), state['groups']
+	assert [t for t in state['tabs'] if t['id'] == ids[2]][0]['groupId'] not in herons
+	await dash.click('#topic-undo')
+	await dash.wait_for_timeout(600)
+	assert all(t['groupId'] == -1 for t in await b.tabs() if t['id'] in ids[:2])
+	real = await b.home.evaluate('async () => window.LanguageModel ? await LanguageModel.availability() : "absent"')
+	print('   built-in model in this test browser:', real)
+	await dash.close()
+
+
 async def check_pages(b: Browser, base: str) -> None:
 	for name in ('popup.html', 'sidepanel.html', 'library.html', 'library.html?q=story#search'):
 		page = await b.page(name)
@@ -435,7 +487,7 @@ async def main() -> None:
 					checks = [functools.partial(check_groups_and_memory, memory=memory)]
 					if not memory:
 						checks += [check_archive, check_auto_archive_and_triage, check_notes_snooze_nudge_search,
-							check_text_snapshots_bookmarks_backup, check_mirror_and_organizer, check_pages]
+							check_text_snapshots_bookmarks_backup, check_mirror_and_organizer, check_links_and_topics, check_pages]
 					for check in checks:
 						await check(b, base)
 						print('ok', getattr(check, '__name__', 'groups_and_memory'), 'memory' if memory else '')

@@ -11,10 +11,12 @@ Sources are quoted in `sources/chrome-extension-apis-excerpts.md`.
 
 - Bookmarks are a one-way, opt-in mirror of the archive. The organizer journals each step before making it, so an interrupted run can be undone.
 
+- Topic grouping uses `LanguageModel` from the dashboard page, previews first, and by default only touches ungrouped tabs.
+
 ## Rejected
 
 - Bookmarks as the only store: they hold no note, tab group, last-used date or batch for undo.
 - Two-way bookmark sync: edits on either side would need conflict rules for little gain.
 
 - `chrome.storage.local` for the archive: every read loads the whole list.
-- Topic grouping with a language model: dropped at the owner's request. Group rules cover grouping.
+- A model shipped or downloaded by the extension, for topic grouping: size, build step and memory. Chrome's built-in `LanguageModel` ships nothing.

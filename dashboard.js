@@ -153,6 +153,7 @@
     els.selectionInfo.textContent = n + ' selected';
     els.selectionInfo.classList.toggle('empty', n === 0);
     els.heapMeasure.disabled = n === 0 || !heapOn();
+    if (window.ExportUI) window.ExportUI.sync();
     els.checkMaster.checked = state.visibleTabIds.length > 0 &&
       state.visibleTabIds.every((id) => state.selected.has(id));
     els.checkMaster.indeterminate = n > 0 && !els.checkMaster.checked;
@@ -313,6 +314,7 @@
     (resp.duplicates || []).forEach((d) => (d.tabIds || []).forEach((id) => state.dupIds.add(id)));
 
     syncSelectionToExistingTabs();
+    window.ExportUI.sync();
     syncConfigUi();
     syncSortDirUi();
     syncFilterPills();
@@ -571,11 +573,7 @@
       };
       dialog.showModal();
     });
-    byId('act-export').addEventListener('change', (e) => {
-      const format = e.target.value;
-      e.target.value = '';
-      if (format) UI.exportTabs(selectedTabs().length ? selectedTabs() : getVisibleTabs(), state.groups, format, 'tabs');
-    });
+    byId('act-export').addEventListener('click', () => window.ExportUI.open(state.selected.size ? 'selected' : 'all'));
   }
 
   function bindEvents() {
@@ -751,5 +749,8 @@
   bindEvents();
   bindExtraEvents();
   bindLibraryActions();
+  const view = () => ({ tabs: state.tabs, groups: state.groups, selected: state.selected, shown: getVisibleTabs() });
+  window.ExportUI.init(view);
+  window.TopicUI.init(view, refresh);
   refresh();
 })();
