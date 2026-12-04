@@ -138,6 +138,15 @@ const ids = (list) => list.map((t) => t.id).join();
   ck('topic batches keep sites together', batches.length === 2 && batches[0][0].id === 2 && batches[1][0].id === 3);
   ck('topic prompt numbers tabs and offers names', TH.topicPrompt([{ title: 'x', url: 'https://a.com' }], ['Work']).includes('1. x (a.com)') && TH.topicPrompt([], ['Work']).includes('Work'));
 
+  const g = [{ id: 1, index: 5, title: 'Item 10', url: 'https://b.com', lastAccessed: 30 }, { id: 2, index: 3, title: 'item 9', url: 'https://c.com', lastAccessed: 10 },
+    { id: 3, index: 4, title: 'Zed', url: 'https://a.com', lastAccessed: 20 }];
+  const ord = (how, seen) => TH.groupOrder(g, how, seen).join();
+  ck('group order by title is numeric and case-blind', ord('title') === '2,1,3', ord('title'));
+  ck('group order by website', ord('domain') === '3,1,2', ord('domain'));
+  ck('group order by use', ord('recent') === '1,3,2' && ord('stale') === '2,3,1');
+  ck('group order by first seen', ord('oldest', { 1: 3, 2: 2, 3: 1 }) === '3,2,1' && ord('newest', { 1: 3, 2: 2, 3: 1 }) === '1,2,3');
+  ck('group order ties and unknown keep current order', ord('oldest') === '2,3,1' && ord('newest') === '2,3,1' && ord('bogus') === '2,3,1');
+
   ck('public url', TH.isPublicHttpUrl('https://example.com/a') && TH.isPublicHttpUrl('http://8.8.8.8/'));
   for (const u of ['http://localhost/', 'http://127.0.0.1/', 'http://2130706433/', 'http://192.168.1.1/', 'http://172.20.0.1/',
     'http://169.254.169.254/', 'http://nas.local/', 'http://router/', 'http://[::1]/', 'file:///etc/hosts']) {

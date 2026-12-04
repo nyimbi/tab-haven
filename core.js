@@ -361,6 +361,33 @@
     return moves;
   }
 
+  // ---------- order within a tab group ----------
+  const GROUP_ORDERS = {
+    title: 'Title, A to Z',
+    domain: 'Website, A to Z',
+    recent: 'Recently used first',
+    stale: 'Longest unused first',
+    newest: 'Newest first',
+    oldest: 'Oldest first'
+  };
+
+  // Ties keep their current order, so sorting twice changes nothing.
+  function groupOrder(tabs, how, firstSeen) {
+    const text = (a, b) => String(a || '').localeCompare(String(b || ''), undefined, { numeric: true, sensitivity: 'base' });
+    const seen = (t) => (firstSeen && firstSeen[String(t.id)]) || 0;
+    const used = (t) => t.lastAccessed || 0;
+    const compare = {
+      title: (a, b) => text(a.title, b.title),
+      domain: (a, b) => text(TH.getDomain(tabUrl(a)), TH.getDomain(tabUrl(b))) || text(a.title, b.title),
+      recent: (a, b) => used(b) - used(a),
+      stale: (a, b) => used(a) - used(b),
+      newest: (a, b) => seen(b) - seen(a),
+      oldest: (a, b) => seen(a) - seen(b)
+    }[how];
+    const current = tabs.slice().sort((a, b) => a.index - b.index);
+    return (compare ? current.sort((a, b) => compare(a, b) || a.index - b.index) : current).map((t) => t.id);
+  }
+
   // ---------- topic grouping (Chrome's built-in model) ----------
   const TOPIC_BATCH = 40;
   const TOPIC_SCHEMA = {
@@ -442,7 +469,7 @@
   }
 
   Object.assign(TH, {
-    DAY, TEXT_LIMIT, TOPIC_SCHEMA, linkList, topicPrompt, parseTopicReply, mergeTopicGroups, topicBatches, isArchivable, urlKey, tabUrl, serialQueue, sanitizeConfig,
+    DAY, TEXT_LIMIT, GROUP_ORDERS, groupOrder, TOPIC_SCHEMA, linkList, topicPrompt, parseTopicReply, mergeTopicGroups, topicBatches, isArchivable, urlKey, tabUrl, serialQueue, sanitizeConfig,
     effectiveLastUsed, updateAge, autoArchiveCandidates, triageQueue, makeArchiveEntry,
     searchItems, xmlEscape, omniboxSuggestions, snoozeTime, buildSnapshot, snapshotSignature,
     exportMarkdown, exportJson, buildBackup, parseBackup, analyzeBookmarks, flattenBookmarks, listFolders, holdsNothing, otherBookmarks, emptyFolders,

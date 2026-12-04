@@ -315,6 +315,7 @@
 
     syncSelectionToExistingTabs();
     window.ExportUI.sync();
+    window.SortUI.sync();
     syncConfigUi();
     syncSortDirUi();
     syncFilterPills();
@@ -752,5 +753,6 @@
   const view = () => ({ tabs: state.tabs, groups: state.groups, selected: state.selected, shown: getVisibleTabs() });
   window.ExportUI.init(view);
   window.TopicUI.init(view, refresh);
+  window.SortUI.init(view, refresh);
   refresh();
 })();

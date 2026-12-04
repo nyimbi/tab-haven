@@ -47,7 +47,8 @@
     }
     $('groups').innerHTML = Array.from(buckets).sort((a, b) => a[0].localeCompare(b[0])).map(([name, list]) =>
       '<details class="panel" data-name="' + esc(name) + '"' + (closed.has(name) ? '' : ' open') + '><summary>' + esc(name) + ' (' + list.length + ')</summary>' +
-      '<div class="inline-form"><button type="button" class="btn btn-small" data-export="copy">Copy links</button><button type="button" class="btn btn-small" data-export="md">Markdown</button><button type="button" class="btn btn-small" data-export="json">JSON</button></div>' +
+      '<div class="inline-form">' + (name === 'Ungrouped' ? '' : '<select class="select select-small" data-sort aria-label="Sort this group"><option value="">Sort…</option>' +
+        Object.entries(TH.GROUP_ORDERS).map(([k, v]) => '<option value="' + k + '">' + esc(v) + '</option>').join('') + '</select>') + '<button type="button" class="btn btn-small" data-export="copy">Copy links</button><button type="button" class="btn btn-small" data-export="md">Markdown</button><button type="button" class="btn btn-small" data-export="json">JSON</button></div>' +
       list.map((t) => '<button type="button" class="hit" data-tab="' + t.id + '" data-window="' + t.windowId + '"><span class="hit-title">' + esc(t.title || t.url) + '</span><span class="hit-url">' + esc(TH.getDomain(t.url)) + '</span></button>').join('') +
       '</details>').join('');
     $('groups').querySelectorAll('details').forEach((d) => d.addEventListener('toggle', () => {
@@ -77,6 +78,16 @@
     const hit = e.target.closest('[data-result]');
     if (hit) send({ type: 'openResult', result: hits[Number(hit.dataset.result)] });
   });
+  $('groups').addEventListener('change', async (e) => {
+    if (!e.target.matches('[data-sort]') || !e.target.value) return;
+    const name = e.target.closest('details').dataset.name;
+    // Groups with the same name in other windows are sorted too.
+    const groupIds = lastState.groups.filter((g) => (g.title || '(unnamed group)') === name).map((g) => g.id);
+    await send({ type: 'sortGroups', groupIds, how: e.target.value });
+    await refresh();
+  });
+  chrome.tabs.onMoved.addListener(soon);
+
   $('groups').addEventListener('click', (e) => {
     const format = e.target.dataset.export;
     if (format) {

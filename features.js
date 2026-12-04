@@ -530,7 +530,48 @@ async function groupExplicit(groups) {
   });
 }
 
+// ---------- order within groups ----------
+async function arrangeGroup(groupId, order) {
+  const members = await chrome.tabs.query({ groupId });
+  if (members.length < 2) return null;
+  const before = members.sort((a, b) => a.index - b.index).map((t) => t.id);
+  const wanted = order(members).filter((id) => before.includes(id));
+  const target = wanted.concat(before.filter((id) => !wanted.includes(id)));
+  if (target.join() === before.join()) return null;
+  const start = members[0].index;
+  for (const [i, id] of target.entries()) await chrome.tabs.move(id, { index: start + i });
+  // Put back any tab that Chrome dropped from the group while moving it.
+  const lost = (await Promise.all(target.map((id) => chrome.tabs.get(id)))).filter((t) => t.groupId !== groupId).map((t) => t.id);
+  if (lost.length) await chrome.tabs.group({ groupId, tabIds: lost });
+  return { groupId, tabIds: before };
+}
+
+function arrangeGroups(jobs) {
+  return enqueueRuleWork(async () => {
+    const previous = [];
+    let failed = 0;
+    for (const job of jobs) {
+      try {
+        const done = await arrangeGroup(job.groupId, job.order);
+        if (done) previous.push(done);
+      } catch (e) {
+        failed += 1;
+      }
+    }
+    return { sorted: previous.length, failed, previous };
+  });
+}
+
+async function sortGroups(groupIds, how) {
+  if (!Object.hasOwn(TH.GROUP_ORDERS, how)) return { error: 'Unknown order.' };
+  const { firstSeen, groups } = await getState();
+  const wanted = Array.isArray(groupIds) ? groupIds : groups.map((g) => g.id);
+  return arrangeGroups(wanted.map((groupId) => ({ groupId, order: (tabs) => TH.groupOrder(tabs, how, firstSeen) })));
+}
+
 const FEATURES = {
+  sortGroups: (m) => sortGroups(m.groupIds, m.how),
+  restoreOrder: (m) => arrangeGroups((m.previous || []).map((p) => ({ groupId: p.groupId, order: () => p.tabIds }))),
   groupExplicit: (m) => groupExplicit(m.groups),
   archiveTabs: (m) => archiveTabs(m.tabIds || [], m.reason === 'triage' ? 'triage' : 'manual'),
   restoreArchive: (m) => restoreArchive((e) => (m.ids || []).includes(e.id)),

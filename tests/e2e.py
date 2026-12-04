@@ -439,6 +439,54 @@ async def check_links_and_topics(b: Browser, base: str) -> None:
 	await dash.close()
 
 
+async def check_group_sorting(b: Browser, base: str) -> None:
+	win = await b.home.evaluate('async u => (await chrome.windows.create({url: ["left","delta","alpha","charlie","bravo","right","zulu","yankee"].map(n => u + "sort=" + n)})).id', base)
+	await b.home.wait_for_timeout(1200)
+
+	async def strip() -> list[tuple[str, int]]:
+		tabs = sorted((t for t in await b.tabs() if t['windowId'] == win), key=lambda t: t['index'])
+		return [(t['url'].split('=')[-1], t['groupId']) for t in tabs if 'sort=' in t['url']]
+
+	ids = {t['url'].split('=')[-1]: t['id'] for t in await b.tabs() if t['windowId'] == win}
+	make = 'async ([w, i, n]) => { const g = await chrome.tabs.group({tabIds: i, createProperties: {windowId: w}}); await chrome.tabGroups.update(g, {title: n}); return g }'
+	first = await b.home.evaluate(make, [win, [ids[n] for n in ('delta', 'alpha', 'charlie', 'bravo')], 'SortMe'])
+	second = await b.home.evaluate(make, [win, [ids[n] for n in ('zulu', 'yankee')], 'Other'])
+	# Page titles are identical here, so give the tabs distinct ones.
+	for page in b.ctx.pages:
+		if 'sort=' in page.url:
+			await page.evaluate('t => { document.title = t }', page.url.split('=')[-1])
+	await b.home.wait_for_timeout(500)
+	start = await strip()
+	names = lambda s: [n for n, _ in s]
+
+	dash = await b.page('dashboard.html')
+	await dash.click('#sort-panel summary')
+	await dash.select_option('#sort-group', str(first))
+	await dash.select_option('#sort-how', 'title')
+	await dash.click('#sort-apply')
+	await dash.wait_for_selector('#sort-undo:not([hidden])')
+	after = await strip()
+	assert names(after) == ['left', 'alpha', 'bravo', 'charlie', 'delta', 'right', 'zulu', 'yankee'], after
+	assert [g for _, g in after] == [g for _, g in start], 'group membership changed'
+	await dash.click('#sort-undo')
+	await dash.wait_for_selector('#sort-status:text("Previous order restored")')
+	assert await strip() == start, (await strip(), start)
+
+	result = await b.send({'type': 'sortGroups', 'groupIds': [first, second], 'how': 'title'})
+	assert result['sorted'] == 2 and not result['failed'], result
+	assert names(await strip()) == ['left', 'alpha', 'bravo', 'charlie', 'delta', 'right', 'yankee', 'zulu']
+	assert (await b.send({'type': 'sortGroups', 'groupIds': [first, second], 'how': 'title'}))['sorted'] == 0
+
+	panel = await b.page('sidepanel.html')
+	box = panel.locator('details[data-name="SortMe"]')
+	await box.locator('[data-sort]').select_option('stale')
+	await panel.wait_for_timeout(800)
+	assert [g for _, g in await strip()] == [g for _, g in start], 'side panel sort broke groups'
+	await panel.close()
+	await dash.close()
+	await b.home.evaluate('w => chrome.windows.remove(w)', win)
+
+
 async def check_pages(b: Browser, base: str) -> None:
 	for name in ('popup.html', 'sidepanel.html', 'library.html', 'library.html?q=story#search'):
 		page = await b.page(name)
@@ -487,7 +535,7 @@ async def main() -> None:
 					checks = [functools.partial(check_groups_and_memory, memory=memory)]
 					if not memory:
 						checks += [check_archive, check_auto_archive_and_triage, check_notes_snooze_nudge_search,
-							check_text_snapshots_bookmarks_backup, check_mirror_and_organizer, check_links_and_topics, check_pages]
+							check_text_snapshots_bookmarks_backup, check_mirror_and_organizer, check_links_and_topics, check_group_sorting, check_pages]
 					for check in checks:
 						await check(b, base)
 						print('ok', getattr(check, '__name__', 'groups_and_memory'), 'memory' if memory else '')

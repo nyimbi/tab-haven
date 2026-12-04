@@ -149,6 +149,10 @@ Some sites are meant to be open twice, or use the `#fragment` to tell pages apar
 
 **Group by** puts the selected tabs (or all of them) into native Chrome tab groups by website, type, age or the start of the title. A group needs at least two tabs. Pinned tabs are left alone.
 
+### Sort within groups
+
+Press **Sort tabs within groups** on the dashboard, pick one group or all of them, and an order: title, website, recently used, longest unused, newest or oldest. The tabs move in your tab strip while each group stays where it is. **Undo** restores the previous order. The side panel has the same choices on each group.
+
 ### Group rules
 
 Save a pattern once and Tab Haven groups matching tabs for you.
@@ -237,7 +241,7 @@ The logic checks cover URL cleanup, duplicates, rules, ages, auto-archive choice
 |------|----------|
 | `shared.js`, `core.js` | Pure logic used by every surface and by the tests |
 | `features.js`, `db.js` | Archive, search, snooze, snapshots and the opt-in features; local database |
-| `export-ui.js`, `topics-ui.js` | Link export and topic grouping panels |
+| `export-ui.js`, `topics-ui.js`, `sort-ui.js` | Link export, topic grouping and group sorting panels |
 | `organizer.js`, `bookmarks-ui.js` | Bookmark mirror, organizer and folder browser |
 | `library.*`, `sidepanel.*` | Library page and side panel |
 | `background.js` | Service worker: tab actions, auto-sleep, rules, memory readings |

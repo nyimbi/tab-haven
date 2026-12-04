@@ -223,6 +223,18 @@
         <p class="muted">Internal Chrome pages are left out.</p>
       </details>
 
+      <details id="sort-panel">
+        <summary>Sort tabs within groups</summary>
+        <div class="inline-form">
+          <select id="sort-group" class="select select-small" aria-label="Which group"></select>
+          <select id="sort-how" class="select select-small" aria-label="Order"></select>
+          <button type="button" id="sort-apply" class="btn btn-small btn-primary">Sort</button>
+          <button type="button" id="sort-undo" class="btn btn-small" hidden>Undo</button>
+          <span class="muted" id="sort-status" role="status"></span>
+        </div>
+        <p class="muted">Moves the tabs in your tab strip. Groups stay where they are.</p>
+      </details>
+
       <details id="topic-panel">
         <summary>Group by topic (Chrome's built-in model)</summary>
         <div class="inline-form">
@@ -331,6 +343,7 @@
   <script src="ui.js"></script>
   <script src="export-ui.js"></script>
   <script src="topics-ui.js"></script>
+  <script src="sort-ui.js"></script>
   <script src="dashboard.js"></script>
 </body>
 </html>
