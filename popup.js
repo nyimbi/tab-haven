@@ -1,0 +1,154 @@
+'use strict';
+
+(function () {
+  const TH = window.TH;
+
+  const els = {
+    meta: document.getElementById('meta'),
+    q: document.getElementById('q'),
+    results: document.getElementById('results'),
+    openDashboard: document.getElementById('open-dashboard'),
+    sleepInactive: document.getElementById('sleep-inactive'),
+    groupDomain: document.getElementById('group-domain'),
+    closeDupes: document.getElementById('close-dupes')
+  };
+
+  let state = null;
+  let query = '';
+
+  function send(msg) {
+    return new Promise((resolve) => {
+      chrome.runtime.sendMessage(msg, (resp) => {
+        if (chrome.runtime.lastError) {
+          resolve({ error: chrome.runtime.lastError.message });
+          return;
+        }
+        resolve(resp);
+      });
+    });
+  }
+
+  function escapeHtml(s) {
+    return String(s || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function faviconHtml(tab) {
+    const url = tab.favIconUrl || '';
+    if (url && !url.startsWith('chrome://')) {
+      return '<img class="favicon" src="' + escapeHtml(url) + '" alt="">';
+    }
+    return '<span class="favicon placeholder" aria-hidden="true"></span>';
+  }
+
+  function render() {
+    if (!state) return;
+    const tabs = state.tabs || [];
+    const dupIds = new Set();
+    (state.duplicates || []).forEach((d) => (d.tabIds || []).forEach((id) => dupIds.add(id)));
+
+    const now = state.now || Date.now();
+    const windows = new Set(tabs.map((t) => t.windowId));
+    const dupCount = tabs.filter((t) => dupIds.has(t.id)).length;
+    const sleeping = tabs.filter((t) => t.discarded).length;
+    els.meta.textContent = tabs.length + ' tabs · ' + windows.size + ' windows · ' + dupCount + ' dupes · ' + sleeping + ' sleeping';
+
+    let matches = tabs.filter((t) => TH.matchQuery(t, query));
+    matches = TH.sortTabs(matches, {
+      key: 'lastAccessed',
+      dir: 'desc',
+      now,
+      firstSeen: state.firstSeen || {},
+      dupCounts: state.dupCounts || {}
+    });
+    matches = matches.slice(0, 60);
+
+    if (matches.length === 0) {
+      els.results.innerHTML = '<div class="empty">No matching tabs.</div>';
+      return;
+    }
+
+    els.results.innerHTML = matches.map((tab) => {
+      const title = tab.title || tab.pendingUrl || tab.url || '(untitled)';
+      const url = tab.url || tab.pendingUrl || '';
+      const age = TH.formatAge(Math.max(0, now - (tab.lastAccessed || now)));
+      const isDup = dupIds.has(tab.id);
+      const badges = [];
+      if (tab.discarded) badges.push('<span class="r-badge">sleeping</span>');
+      if (isDup) badges.push('<span class="r-badge dup">dupe</span>');
+      if (tab.audible) badges.push('<span class="r-badge">audio</span>');
+      return '<div class="result" data-tab-id="' + tab.id + '" data-window-id="' + (tab.windowId || '') + '">' +
+        faviconHtml(tab) +
+        '<div class="r-main">' +
+          '<span class="r-title">' + escapeHtml(title) + badges.join('') + '</span>' +
+          '<span class="r-url">' + escapeHtml(url) + '</span>' +
+        '</div>' +
+        '<span class="r-meta">' + escapeHtml(age) + '</span>' +
+      '</div>';
+    }).join('');
+  }
+
+  async function refresh() {
+    state = await send({ type: 'getState' });
+    if (state && state.error) {
+      els.meta.textContent = 'Error: ' + state.error;
+      return;
+    }
+    render();
+  }
+
+  els.q.addEventListener('input', () => {
+    query = els.q.value || '';
+    render();
+  });
+
+  els.results.addEventListener('click', async (e) => {
+    const row = e.target.closest('.result');
+    if (!row) return;
+    const tabId = Number(row.getAttribute('data-tab-id'));
+    const windowId = Number(row.getAttribute('data-window-id'));
+    if (tabId) {
+      await send({ type: 'focusTab', tabId, windowId });
+      window.close();
+    }
+  });
+
+  els.openDashboard.addEventListener('click', () => {
+    chrome.runtime.openOptionsPage();
+  });
+
+  els.sleepInactive.addEventListener('click', async () => {
+    const tabs = await chrome.tabs.query({ currentWindow: true });
+    const ids = tabs
+      .filter((t) => !t.active && !t.pinned && !t.audible && !t.discarded && t.id)
+      .map((t) => t.id);
+    if (ids.length === 0) {
+      els.meta.textContent = 'No inactive tabs to sleep in this window.';
+      return;
+    }
+    await send({ type: 'discardTabs', tabIds: ids });
+    await refresh();
+  });
+
+  els.groupDomain.addEventListener('click', async () => {
+    await send({ type: 'groupTabs', mode: 'domain', tabIds: null });
+    els.meta.textContent = 'Grouped by domain.';
+    setTimeout(refresh, 300);
+  });
+
+  els.closeDupes.addEventListener('click', async () => {
+    if (!confirm('Close duplicate tabs across all windows? (keeps the most recent / active one per URL)')) return;
+    const resp = await send({ type: 'sleepDuplicates', strategy: 'recent', tabIds: null });
+    if (resp && resp.error) {
+      els.meta.textContent = 'Error: ' + resp.error;
+      return;
+    }
+    await refresh();
+  });
+
+  refresh();
+})();

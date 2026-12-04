@@ -1,0 +1,37 @@
+{
+  "manifest_version": 3,
+  "name": "Tab Haven",
+  "version": "0.1.0",
+  "description": "Search, group, sort, sleep, and dedupe hundreds of tabs.",
+  "permissions": [
+    "tabs",
+    "tabGroups",
+    "storage",
+    "alarms"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Tab Haven"
+  },
+  "options_ui": {
+    "page": "dashboard.html",
+    "open_in_tab": true
+  },
+  "commands": {
+    "_execute_action": {
+      "suggested_key": { "default": "Alt+Shift+T" },
+      "description": "Open Tab Haven popup"
+    },
+    "discard-selected-tab": {
+      "suggested_key": { "default": "Alt+Shift+S" },
+      "description": "Sleep inactive tabs in the current window"
+    },
+    "open-dashboard": {
+      "suggested_key": { "default": "Alt+Shift+D" },
+      "description": "Open the Tab Haven dashboard"
+    }
+  }
+}
