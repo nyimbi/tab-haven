@@ -23,15 +23,16 @@ Tab Haven doesn't ask you to tidy up or file anything. It makes a large pile of 
 | "I might need it, so I can't close it." | Put it to sleep. It stays in the tab strip, Chrome frees its memory, and it reloads when you return. |
 | "I'm sure I opened this five times." | Close duplicates, keeping one copy of each. |
 | "These all belong together." | Group by website, type, age or title, or save a rule that does it for you. |
-| "What have I not touched in weeks?" | Sort by last accessed, oldest first. |
-| "I don't want to think about it." | Turn on auto-sleep. |
+| "What have I not touched in weeks?" | Triage the ten stalest tabs, or sort by last accessed. |
+| "I want it gone but not lost." | Archive it, or snooze it until later. |
+| "I don't want to think about it." | Turn on auto-sleep and auto-archive. |
 
 ## A five-minute cleanup
 
 1. Open the dashboard with `Alt+Shift+D`.
 2. Press **Close duplicates**. This is usually the easiest win.
 3. Sort by **Last accessed** and switch the direction to **Oldest**.
-4. Select the stale tabs. **Sleep** the ones you might need and **Close** the ones you won't.
+4. Select the stale tabs. **Archive** the ones you might need and **Close** the ones you won't.
 5. Press **Group by: Website** on what's left.
 6. Turn on **Auto-sleep** so the pile stays cheap from now on.
 
@@ -44,7 +45,7 @@ Tab Haven is not on the Chrome Web Store. Load it from source:
 3. Turn on **Developer mode**.
 4. Press **Load unpacked** and select the `tab-haven` folder.
 
-There is no build step. "Last accessed" needs Chrome 121 or later.
+There is no build step. Chrome 121 or later is required.
 
 ## Features
 
@@ -60,6 +61,50 @@ A full-page table of every tab in every window, with the website, window number,
 ### Popup
 
 `Alt+Shift+T` opens a small search box over your 60 most recently used matches. It can also sleep the inactive tabs in the current window, group by domain and close duplicates.
+
+### Archive
+
+**Archive** closes a tab and keeps its title, address, tab group, window, dates and note on your machine. Find it under **Library**, where one click reopens it, in its old window if that window still exists. The dashboard and Library offer **Undo** straight after. Only web and file pages can be archived.
+
+**Auto-archive** (off by default, in **Library > Settings**) archives tabs unused for 14 days, or whatever you set. It skips active, pinned and audible tabs, your excluded domains, and the last tab in a window. Press **Preview** before turning it on. The **Archive** page shows what moved this week, with undo.
+
+### Search everything
+
+One box searches open tabs, the archive, snoozed tabs and notes. It is in the popup, the side panel and the Library. In the address bar, type `th`, then a space. Press **Include history** or **Include bookmarks** in the Library to add those; Chrome asks for permission.
+
+### Triage
+
+**Library > Triage** shows the ten tabs you have left longest, one at a time. `K` keeps (it won't be offered again for a week), `A` archives, `C` closes, `J` jumps to it.
+
+### Notes and snooze
+
+Add a note from the dashboard or side panel to record why you kept a page. Snoozing closes a tab and reopens it in 3 hours, tomorrow, Monday or in a week. If Chrome is closed then, it returns the next time Chrome runs.
+
+### Already open
+
+When you open a page that is already open elsewhere, the toolbar icon shows `dup` on that tab. The popup and side panel offer to jump to the first copy and close the new one.
+
+### Snapshots
+
+Tab Haven saves your open windows once a day and before it closes five or more tabs, keeping the last 30. **Reopen** opens a snapshot in new windows and leaves your current tabs alone.
+
+### Side panel
+
+Press **Side panel** in the popup to keep search, your groups and a note box beside the page. Each group can be exported from there.
+
+### Export and backup
+
+Export selected or shown tabs, one group, or the archive as Markdown or JSON. **Settings > Backup** saves your settings, archive, notes and snoozed tabs to a file and imports it again. An import never turns on page text, auto-archive or memory measurement.
+
+### Bookmark cleanup
+
+**Library > Bookmarks** finds extra copies and bookmarks older than a number of years you choose. **Move selected to archive** removes them from Chrome and keeps them in the archive; **Undo** recreates them in their folders.
+
+**Check listed links** contacts up to 500 listed addresses, without cookies, and shows those that look dead or unreachable. It skips private network addresses by name and address pattern, though a public site could still redirect to one.
+
+### Search inside page text
+
+Off by default. When on, Tab Haven saves up to 10,000 characters of each page you load, on your machine, so you can search for words in an article. It needs access to all websites. Mail and Google sign-in pages are excluded to start with; **add your bank, health and work sites**. Turning it off deletes the saved text.
 
 ### Sleeping tabs
 
@@ -125,6 +170,8 @@ The `debugger` permission is powerful: it lets an extension inspect and control 
 | `Alt+Shift+T` | Open the popup |
 | `Alt+Shift+D` | Open the dashboard |
 | `Alt+Shift+S` | Sleep inactive tabs in the current window |
+| `th` + space in the address bar | Search everything |
+| `K` `A` `C` `J` | Triage choices |
 | `/` and `Esc` | Focus and clear the dashboard search |
 
 Change the first three at `chrome://extensions/shortcuts`.
@@ -133,31 +180,41 @@ Change the first three at `chrome://extensions/shortcuts`.
 
 | Permission | Why |
 |------------|-----|
-| `tabs` | Read titles and URLs, focus, close and sleep tabs |
+| `tabs` | Read titles and URLs, focus, close, sleep and reopen tabs |
 | `tabGroups` | Create and name groups |
-| `storage` | Save settings, rules, whitelist and first-seen times on your machine |
-| `alarms` | Run auto-sleep once a minute |
+| `storage`, `unlimitedStorage` | Keep settings and the archive on your machine |
+| `alarms` | Auto-sleep, auto-archive, snooze and snapshots |
+| `sidePanel` | Show the side panel |
+| `history`, `bookmarks` | Optional: search them, and clean up bookmarks |
+| `scripting` and website access | Optional: page text search. Website access alone is used for link checks |
 | `debugger` | Only after you opt in to the memory column |
 
-There are no host permissions, content scripts, analytics or servers, and the extension doesn't send your tab list anywhere. The dashboard does load its fonts from Google Fonts, and showing a tab's favicon fetches it from the address Chrome reports.
+There are no analytics or servers, and the extension doesn't send your tab list anywhere. It makes network requests only to show favicons from the address Chrome reports, and to check links when you ask.
+
+Everything is stored in your Chrome profile, unencrypted. **Removing the extension deletes the archive**, so export a backup first. Incognito tabs are never archived, snapshotted or indexed.
 
 ## Limits
 
-- **Closing is closing.** Tab Haven keeps no archive. If you might need a tab, sleep it.
+- **Close still means close.** Use **Archive** for anything you might want. Snapshots are a safety net, not a history.
+- **No sync.** The archive stays on one machine; move it with a backup file.
 - **No CPU or total memory figures.** Chrome's tab APIs don't expose them.
-- **First seen is approximate.** It starts when the extension first sees a tab. Chrome assigns new tab IDs after a restart, so the value is then re-estimated from last access.
+- **Ages are matched by address.** Two tabs on the same page share a first-seen date.
 
 ## Development
 
 ```sh
-npm test               # or: node tests/run.js
+npm test                 # logic checks
+npm run test:browser     # real browser; needs Python playwright and its Chromium
+npm run package          # Web Store zip in dist/, without the debugger option
 ```
 
-The tests cover URL cleanup, duplicate detection, the whitelist, rule matching, sorting, grouping keys, formatting and the permission toggle. They fail if `manifest.json` still has `debugger` in it, so run `npm run memory:off` before committing.
+The logic checks cover URL cleanup, duplicates, rules, ages, auto-archive choices, search ranking, snooze times, export and import, bookmarks, packaging and the permission toggle. The browser test can't accept permission prompts or type in the address bar, so check those by hand. They fail if `manifest.json` still has `debugger` in it, so run `npm run memory:off` before committing.
 
 | File | Contents |
 |------|----------|
-| `shared.js` | Pure logic used by every surface and by the tests |
+| `shared.js`, `core.js` | Pure logic used by every surface and by the tests |
+| `features.js`, `db.js` | Archive, search, snooze, snapshots and the opt-in features; local database |
+| `library.*`, `sidepanel.*` | Library page and side panel |
 | `background.js` | Service worker: tab actions, auto-sleep, rules, memory readings |
 | `dashboard.*` | Full-page table |
 | `popup.*` | Toolbar popup |

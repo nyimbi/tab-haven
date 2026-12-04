@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tab Haven Library</title>
+  <link rel="stylesheet" href="dashboard.css">
+  <link rel="stylesheet" href="library.css">
+</head>
+<body class="lib">
+  <header>
+    <h1>Tab <span class="serif">Haven</span> Library</h1>
+    <nav aria-label="Library sections">
+      <button class="pill" data-nav="search">Search</button>
+      <button class="pill" data-nav="archive">Archive</button>
+      <button class="pill" data-nav="triage">Triage</button>
+      <button class="pill" data-nav="snoozed">Snoozed</button>
+      <button class="pill" data-nav="snapshots">Snapshots</button>
+      <button class="pill" data-nav="bookmarks">Bookmarks</button>
+      <button class="pill" data-nav="settings">Settings</button>
+      <a class="pill" href="dashboard.html">Dashboard</a>
+    </nav>
+    <div class="toast" id="toast" role="status" hidden>
+      <span id="toast-text"></span>
+      <button id="toast-undo" class="btn btn-small" hidden>Undo</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="panel" data-view="search">
+      <input id="q" class="text-input wide" type="search" placeholder="Search open tabs, archive, notes, history, bookmarks" aria-label="Search everything" autocomplete="off">
+      <div class="inline-form">
+        <button id="grant-history" class="btn btn-small">Include history</button>
+        <button id="grant-bookmarks" class="btn btn-small">Include bookmarks</button>
+        <span class="muted">From the address bar: type <code>th</code>, then a space.</span>
+      </div>
+      <div id="hits"></div>
+    </section>
+
+    <section class="panel" data-view="archive" hidden>
+      <p id="week-summary" class="muted"></p>
+      <div id="week-batches" class="inline-form"></div>
+      <input id="archive-filter" class="text-input wide" type="search" placeholder="Filter the archive" aria-label="Filter the archive">
+      <div class="inline-form">
+        <label class="check-label"><input type="checkbox" id="archive-all"> Select shown</label>
+        <button id="archive-restore" class="btn btn-small btn-primary">Restore</button>
+        <button id="archive-md" class="btn btn-small">Export Markdown</button>
+        <button id="archive-json" class="btn btn-small">Export JSON</button>
+        <button id="archive-delete" class="btn btn-small btn-danger">Delete</button>
+        <span class="muted" id="archive-count"></span>
+      </div>
+      <ul id="archive-list" class="rows"></ul>
+    </section>
+
+    <section class="panel" data-view="triage" hidden>
+      <p class="muted">The ten tabs you have left longest. <kbd class="kbd">K</kbd> keep, <kbd class="kbd">A</kbd> archive, <kbd class="kbd">C</kbd> close, <kbd class="kbd">J</kbd> jump to it.</p>
+      <div id="triage-card" class="triage-card"></div>
+      <div class="inline-form">
+        <button class="btn" data-triage="keep">Keep (K)</button>
+        <button class="btn btn-primary" data-triage="archive">Archive (A)</button>
+        <button class="btn btn-danger" data-triage="close">Close (C)</button>
+        <button class="btn" data-triage="jump">Jump (J)</button>
+      </div>
+    </section>
+
+    <section class="panel" data-view="snoozed" hidden>
+      <ul id="snoozed-list" class="rows"></ul>
+    </section>
+
+    <section class="panel" data-view="snapshots" hidden>
+      <div class="inline-form">
+        <button id="snapshot-now" class="btn btn-small btn-primary">Save snapshot now</button>
+        <span class="muted">The last 30 are kept. One is taken daily and before closing five or more tabs.</span>
+      </div>
+      <ul id="snapshot-list" class="rows"></ul>
+    </section>
+
+    <section class="panel" data-view="bookmarks" hidden>
+      <div class="inline-form">
+        <button id="bm-grant" class="btn btn-small">Allow bookmark access</button>
+        <label class="check-label">Old means older than <input id="bm-years" class="num-input" type="number" min="1" max="30" value="3"> years</label>
+        <button id="bm-duplicates" class="btn btn-small">Find duplicates</button>
+        <button id="bm-old" class="btn btn-small">Find old</button>
+        <button id="bm-check" class="btn btn-small">Check listed links</button>
+        <button id="bm-stop" class="btn btn-small" hidden>Stop</button>
+      </div>
+      <p class="muted">Checking links asks for access to websites, then contacts each listed address without cookies. Private network addresses are skipped. A failed check can be a temporary fault, so look before you remove anything.</p>
+      <div class="inline-form">
+        <label class="check-label"><input type="checkbox" id="bm-all"> Select all listed</label>
+        <button id="bm-archive" class="btn btn-small btn-danger">Move selected to archive</button>
+        <span class="muted" id="bm-status" role="status"></span>
+      </div>
+      <ul id="bm-list" class="rows"></ul>
+    </section>
+
+    <section class="panel" data-view="settings" hidden>
+      <h2 class="table-title">Auto-archive</h2>
+      <div class="inline-form">
+        <label class="check-label"><input type="checkbox" data-setting="autoArchiveEnabled"> Archive tabs I have not used for</label>
+        <input class="num-input" type="number" min="1" max="365" data-setting="autoArchiveDays" aria-label="Days"> days
+        <button id="aa-preview" class="btn btn-small">Preview</button>
+        <button id="aa-run" class="btn btn-small">Run now</button>
+      </div>
+      <label class="muted" for="aa-exclude">Never auto-archive these domains (one per line). Pinned, audible and active tabs are always skipped.</label>
+      <textarea id="aa-exclude" class="text-input wide" rows="3" data-setting="archiveExclude"></textarea>
+      <ul id="aa-list" class="rows"></ul>
+
+      <h2 class="table-title">Helpers</h2>
+      <div class="inline-form">
+        <label class="check-label"><input type="checkbox" data-setting="nudgeEnabled"> Mark tabs that are already open elsewhere</label>
+        <label class="check-label"><input type="checkbox" data-setting="snapshotsEnabled"> Automatic snapshots</label>
+      </div>
+
+      <h2 class="table-title">Search inside page text</h2>
+      <div class="inline-form">
+        <label class="check-label"><input type="checkbox" id="text-enabled"> Save the text of pages I visit, on this machine</label>
+        <button id="text-index" class="btn btn-small">Index open tabs now</button>
+        <button id="text-clear" class="btn btn-small btn-danger">Delete saved text</button>
+        <span class="muted" id="text-status" role="status"></span>
+      </div>
+      <label class="muted" for="text-exclude">Never save text from these domains (one per line). Add your bank, health and work sites.</label>
+      <textarea id="text-exclude" class="text-input wide" rows="5" data-setting="textExclude"></textarea>
+
+      <h2 class="table-title">Backup</h2>
+      <div class="inline-form">
+        <button id="backup-export" class="btn btn-small btn-primary">Export settings, archive, notes and snoozed</button>
+        <label class="btn btn-small">Import <input id="backup-import" type="file" accept="application/json" hidden></label>
+        <span class="muted" id="backup-status" role="status"></span>
+      </div>
+      <p class="muted">The file holds your page addresses and notes. Saved page text is not included.</p>
+    </section>
+  </main>
+
+  <script src="shared.js"></script>
+  <script src="core.js"></script>
+  <script src="db.js"></script>
+  <script src="ui.js"></script>
+  <script src="linkcheck.js"></script>
+  <script src="library.js"></script>
+</body>
+</html>

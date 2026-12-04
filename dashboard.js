@@ -223,6 +223,7 @@
           '<div class="title-wrap">' +
             '<span class="title-text" data-focus-id="' + tab.id + '" data-focus-window="' + (tab.windowId || '') + '" title="' + escapeHtml(url) + '">' + escapeHtml(title) + '</span>' +
             '<span class="url-text" title="' + escapeHtml(url) + '">' + escapeHtml(url) + '</span>' +
+            (tab.note ? '<span class="note-text">' + escapeHtml(tab.note) + '</span>' : '') +
           '</div>' +
         '</div>' +
       '</td>' +
@@ -292,7 +293,7 @@
       return;
     }
     state.raw = resp;
-    state.tabs = resp.tabs || [];
+    state.tabs = (resp.tabs || []).map((t) => ({ ...t, note: (resp.notes || {})[t.id] || '' }));
     state.groups = resp.groups || [];
     // Chrome's window IDs are long and arbitrary; number them 1, 2, 3 instead.
     const windowIds = Array.from(new Set(state.tabs.map((t) => t.windowId))).sort((a, b) => a - b);
@@ -517,6 +518,66 @@
     await refresh();
   }
 
+  let toastTimer = null;
+  let undoBatchId = null;
+  function toast(text, batchId) {
+    const box = document.getElementById('toast');
+    undoBatchId = batchId || null;
+    document.getElementById('toast-text').textContent = text;
+    document.getElementById('toast-undo').hidden = !undoBatchId;
+    box.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { box.hidden = true; }, 15000);
+  }
+
+  function bindLibraryActions() {
+    const byId = (id) => document.getElementById(id);
+    byId('toast-undo').addEventListener('click', async () => {
+      byId('toast').hidden = true;
+      await send({ type: 'undoBatch', batchId: undoBatchId });
+      await refresh();
+    });
+    byId('act-archive').addEventListener('click', async () => {
+      const ids = getSelectedIds();
+      if (ids.length === 0) return;
+      const r = await send({ type: 'archiveTabs', tabIds: ids });
+      if (!r || r.error) return toast('Archive failed: ' + (r && r.error));
+      state.selected.clear();
+      toast('Archived ' + r.archived + (r.skipped ? ', skipped ' + r.skipped + ' that cannot be reopened' : '') + '.', r.archived ? r.batchId : null);
+      await refresh();
+    });
+    byId('act-snooze').addEventListener('change', async (e) => {
+      const wakeAt = TH.snoozeTime(e.target.value, Date.now());
+      e.target.value = '';
+      const ids = getSelectedIds();
+      if (!wakeAt || ids.length === 0) return;
+      const r = await send({ type: 'snoozeTabs', tabIds: ids, wakeAt });
+      state.selected.clear();
+      toast(r.error || 'Snoozed ' + r.snoozed + ' until ' + fmtTime(wakeAt) + '.');
+      await refresh();
+    });
+    const selectedTabs = () => state.tabs.filter((t) => state.selected.has(t.id));
+    byId('act-note').addEventListener('click', () => {
+      const picked = selectedTabs();
+      if (picked.length !== 1) return toast('Select exactly one tab to add a note.');
+      const dialog = byId('note-dialog');
+      byId('note-text').value = picked[0].note;
+      dialog.returnValue = '';
+      dialog.onclose = async () => {
+        if (dialog.returnValue !== 'save') return;
+        const r = await send({ type: 'setNote', url: picked[0].url, note: byId('note-text').value });
+        if (r.error) toast(r.error);
+        await refresh();
+      };
+      dialog.showModal();
+    });
+    byId('act-export').addEventListener('change', (e) => {
+      const format = e.target.value;
+      e.target.value = '';
+      if (format) UI.exportTabs(selectedTabs().length ? selectedTabs() : getVisibleTabs(), state.groups, format, 'tabs');
+    });
+  }
+
   function bindEvents() {
     let searchTimer = null;
     els.search.addEventListener('input', () => {
@@ -689,5 +750,6 @@
 
   bindEvents();
   bindExtraEvents();
+  bindLibraryActions();
   refresh();
 })();

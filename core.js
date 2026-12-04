@@ -1,0 +1,315 @@
+'use strict';
+
+// Pure logic for the archive, search and opt-in features. Extends TH from shared.js.
+(function (root) {
+  const TH = root.TH;
+  const DAY = 24 * 60 * 60 * 1000;
+  const SESSION_GRACE_MS = 60 * 1000;
+  const TEXT_LIMIT = 10000;
+
+  function isArchivable(url) {
+    const u = TH.parseUrl(url);
+    return !!u && ['http:', 'https:', 'file:'].includes(u.protocol);
+  }
+
+  const urlKey = (url) => TH.canonicalizeUrl(url || '');
+  const tabUrl = (tab) => (tab && (tab.url || tab.pendingUrl)) || '';
+
+  // Runs async jobs one after another, so read-modify-write cycles cannot interleave.
+  function serialQueue() {
+    let tail = Promise.resolve();
+    return (job) => {
+      const run = tail.then(job);
+      tail = run.catch(() => {});
+      return run;
+    };
+  }
+
+  function sanitizeConfig(input) {
+    const base = TH.defaultConfig();
+    const src = input && typeof input === 'object' ? input : {};
+    const out = {};
+    for (const [key, fallback] of Object.entries(base)) {
+      const v = src[key];
+      if (typeof fallback === 'boolean') out[key] = typeof v === 'boolean' ? v : fallback;
+      else if (typeof fallback === 'number') out[key] = Number.isFinite(Number(v)) && Number(v) >= 1 ? Math.floor(Number(v)) : fallback;
+      else out[key] = Array.isArray(v) ? v : fallback;
+    }
+    out.groupRules = TH.normalizeRules(out.groupRules);
+    for (const key of ['dupeWhitelist', 'archiveExclude', 'textExclude']) out[key] = TH.normalizeWhitelist(out[key]);
+    return out;
+  }
+
+  // ---------- ages that survive restarts ----------
+  // Chrome's tab IDs change on restart, so ages are stored against the URL.
+  function effectiveLastUsed(tab, record, sessionStart) {
+    const live = tab.lastAccessed || 0;
+    if (!record || !record.lastUsed) return live;
+    // Only trust Chrome's value over ours if the tab was really used this session.
+    if (live > (sessionStart || 0) + SESSION_GRACE_MS) return Math.max(live, record.lastUsed);
+    return record.lastUsed;
+  }
+
+  function updateAge(record, tab, now, sessionStart) {
+    const key = urlKey(tabUrl(tab));
+    const lastUsed = tab.active ? now : effectiveLastUsed(tab, record, sessionStart) || now;
+    const firstSeen = record && record.firstSeen ? record.firstSeen : Math.min(now, tab.lastAccessed || now);
+    return { key, firstSeen, lastUsed, reviewedAt: (record && record.reviewedAt) || 0 };
+  }
+
+  // ---------- auto-archive and triage ----------
+  function staleTabs(tabs, opts) {
+    const { ages = {}, now, sessionStart = 0, exclude = [] } = opts;
+    return tabs
+      .filter((t) => !t.active && !t.pinned && !t.audible && !t.incognito && isArchivable(tabUrl(t)))
+      .filter((t) => !TH.isDomainWhitelisted(TH.getDomain(tabUrl(t)), exclude))
+      .map((t) => ({ tab: t, record: ages[urlKey(tabUrl(t))] }))
+      .map((x) => ({ ...x, lastUsed: effectiveLastUsed(x.tab, x.record, sessionStart) }))
+      .filter((x) => x.lastUsed > 0 && x.lastUsed <= now)
+      .sort((a, b) => a.lastUsed - b.lastUsed);
+  }
+
+  function autoArchiveCandidates(tabs, opts) {
+    const cutoff = opts.now - Math.max(1, opts.days) * DAY;
+    const picked = staleTabs(tabs, opts)
+      .filter((x) => x.lastUsed <= cutoff && !((x.record && x.record.reviewedAt) > cutoff))
+      .map((x) => x.tab);
+    // Never empty a window: Chrome would close it.
+    const left = new Map();
+    for (const t of tabs) left.set(t.windowId, (left.get(t.windowId) || 0) + 1);
+    return picked.filter((t) => {
+      if (left.get(t.windowId) <= 1) return false;
+      left.set(t.windowId, left.get(t.windowId) - 1);
+      return true;
+    });
+  }
+
+  function triageQueue(tabs, opts) {
+    const recent = opts.now - 7 * DAY;
+    return staleTabs(tabs, opts)
+      .filter((x) => !((x.record && x.record.reviewedAt) > recent))
+      .slice(0, opts.limit || 10)
+      .map((x) => ({ ...x.tab, lastUsed: x.lastUsed }));
+  }
+
+  function makeArchiveEntry(tab, ctx) {
+    const url = tabUrl(tab);
+    const group = (ctx.groups || []).find((g) => g.id === tab.groupId);
+    return {
+      id: ctx.id,
+      key: urlKey(url),
+      url,
+      title: tab.title || url,
+      groupTitle: (group && group.title) || '',
+      groupColor: (group && group.color) || '',
+      pinned: !!tab.pinned,
+      windowId: tab.windowId || 0,
+      firstSeen: (ctx.record && ctx.record.firstSeen) || 0,
+      lastUsed: (ctx.record && ctx.record.lastUsed) || tab.lastAccessed || 0,
+      archivedAt: ctx.now,
+      reason: ctx.reason || 'manual',
+      batchId: ctx.batchId,
+      note: ctx.note || ''
+    };
+  }
+
+  // ---------- unified search ----------
+  const SOURCE_RANK = { open: 0, archive: 1, snoozed: 2, bookmark: 3, history: 4 };
+
+  function snippet(text, term) {
+    const i = text.toLowerCase().indexOf(term);
+    if (i < 0) return '';
+    return text.slice(Math.max(0, i - 40), i + 80).replace(/\s+/g, ' ').trim();
+  }
+
+  // items: {source, url, title, note?, text?, at?}. Every term must match somewhere.
+  function searchItems(query, items, limit) {
+    const terms = String(query || '').toLowerCase().split(/\s+/).filter(Boolean);
+    if (terms.length === 0) return [];
+    const best = new Map();
+    for (const item of items) {
+      const fields = [[item.title, 8], [item.note, 6], [item.url, 4], [item.text, 1]]
+        .map(([v, w]) => [String(v || '').toLowerCase(), w]);
+      let score = 0;
+      let textTerm = '';
+      const all = terms.every((term) => {
+        const hit = fields.find(([v]) => v.includes(term));
+        if (!hit) return false;
+        score += hit[1];
+        if (hit[1] === 1) textTerm = term;
+        return true;
+      });
+      if (!all) continue;
+      const result = { ...item, score, snippet: textTerm ? snippet(item.text, textTerm) : '', sources: [item.source] };
+      delete result.text;
+      const key = urlKey(item.url);
+      const prior = best.get(key);
+      if (!prior) {
+        best.set(key, result);
+        continue;
+      }
+      const keep = SOURCE_RANK[result.source] < SOURCE_RANK[prior.source] ? result : prior;
+      keep.score = Math.max(result.score, prior.score);
+      keep.snippet = result.snippet || prior.snippet;
+      keep.note = result.note || prior.note;
+      keep.sources = Array.from(new Set(prior.sources.concat(result.sources)));
+      best.set(key, keep);
+    }
+    return Array.from(best.values())
+      .sort((a, b) => b.score - a.score || SOURCE_RANK[a.source] - SOURCE_RANK[b.source] || (b.at || 0) - (a.at || 0))
+      .slice(0, limit || 50);
+  }
+
+  function xmlEscape(s) {
+    return String(s || '').replace(/[&<>"']/g, (c) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[c]));
+  }
+
+  function omniboxSuggestions(results) {
+    return results.filter((r) => isArchivable(r.url)).slice(0, 6).map((r) => ({
+      content: r.url,
+      description: '<dim>' + xmlEscape(r.source) + '</dim> ' + xmlEscape(r.title || r.url) + ' <url>' + xmlEscape(r.url) + '</url>'
+    }));
+  }
+
+  // ---------- snooze ----------
+  function snoozeTime(preset, now) {
+    if (preset === 'later') return now + 3 * 60 * 60 * 1000;
+    const d = new Date(now);
+    d.setHours(9, 0, 0, 0);
+    if (preset === 'tomorrow') d.setDate(d.getDate() + 1);
+    else if (preset === 'monday') d.setDate(d.getDate() + (((8 - d.getDay()) % 7) || 7));
+    else if (preset === 'week') d.setDate(d.getDate() + 7);
+    else return 0;
+    return d.getTime();
+  }
+
+  // ---------- snapshots ----------
+  function buildSnapshot(tabs, groups, ctx) {
+    const windows = new Map();
+    for (const t of tabs.slice().sort((a, b) => a.index - b.index)) {
+      if (t.incognito || !isArchivable(tabUrl(t))) continue;
+      if (!windows.has(t.windowId)) windows.set(t.windowId, []);
+      const group = groups.find((g) => g.id === t.groupId);
+      windows.get(t.windowId).push({
+        url: tabUrl(t), title: t.title || tabUrl(t), pinned: !!t.pinned,
+        groupTitle: (group && group.title) || '', groupColor: (group && group.color) || ''
+      });
+    }
+    const list = Array.from(windows.values()).map((w) => ({ tabs: w }));
+    return {
+      id: ctx.id, at: ctx.now, reason: ctx.reason, windows: list,
+      count: list.reduce((n, w) => n + w.tabs.length, 0)
+    };
+  }
+
+  const snapshotSignature = (s) => JSON.stringify(s.windows.map((w) => w.tabs.map((t) => [t.url, t.groupTitle, t.pinned])));
+
+  // ---------- export, backup ----------
+  const mdText = (s) => String(s || '').replace(/\s+/g, ' ').replace(/([\\[\]*_`<>])/g, '\\$1');
+  const mdUrl = (s) => String(s || '').replace(/ /g, '%20').replace(/\(/g, '%28').replace(/\)/g, '%29');
+
+  function exportMarkdown(items, title) {
+    const groups = new Map();
+    for (const item of items) {
+      const name = item.groupTitle || '';
+      if (!groups.has(name)) groups.set(name, []);
+      groups.get(name).push(item);
+    }
+    const lines = ['# ' + mdText(title || 'Tabs'), ''];
+    for (const [name, members] of Array.from(groups).sort((a, b) => a[0].localeCompare(b[0]))) {
+      if (name) lines.push('## ' + mdText(name), '');
+      for (const m of members) {
+        lines.push('- [' + mdText(m.title || m.url) + '](' + mdUrl(m.url) + ')' + (m.note ? ': ' + mdText(m.note) : ''));
+      }
+      lines.push('');
+    }
+    return lines.join('\n');
+  }
+
+  function exportJson(items) {
+    return JSON.stringify(items.map((i) => ({ title: i.title || i.url, url: i.url, group: i.groupTitle || '', note: i.note || '' })), null, 2);
+  }
+
+  function buildBackup(data, now) {
+    return { app: 'tab-haven', version: 1, exportedAt: now, ...data };
+  }
+
+  // Imported files are untrusted: keep only known fields and reopenable URLs.
+  function parseBackup(text) {
+    let data;
+    try { data = JSON.parse(text); } catch (e) { throw new Error('Not a JSON file.'); }
+    if (!data || data.app !== 'tab-haven' || data.version !== 1) throw new Error('Not a Tab Haven backup.');
+    const rows = (list) => (Array.isArray(list) ? list : []).filter((r) => r && isArchivable(r.url));
+    const str = (v) => (typeof v === 'string' ? v : '');
+    const num = (v) => (Number.isFinite(v) ? v : 0);
+    const base = (r, i, prefix) => ({
+      id: str(r.id) || prefix + i, key: urlKey(r.url), url: r.url, title: str(r.title) || r.url, note: str(r.note)
+    });
+    return {
+      config: data.config ? sanitizeConfig(data.config) : null,
+      archive: rows(data.archive).map((r, i) => ({
+        ...base(r, i, 'import-a'), groupTitle: str(r.groupTitle), groupColor: str(r.groupColor), pinned: !!r.pinned,
+        firstSeen: num(r.firstSeen), lastUsed: num(r.lastUsed), archivedAt: num(r.archivedAt),
+        reason: str(r.reason) || 'manual', batchId: str(r.batchId) || 'import'
+      })),
+      notes: rows(data.notes).map((r) => ({ key: urlKey(r.url), url: r.url, note: str(r.note) })).filter((n) => n.note),
+      snoozed: rows(data.snoozed).filter((r) => num(r.wakeAt) > 0).map((r, i) => ({ ...base(r, i, 'import-s'), wakeAt: r.wakeAt }))
+    };
+  }
+
+  // ---------- bookmarks ----------
+  function flattenBookmarks(nodes, path, out) {
+    for (const n of nodes || []) {
+      if (n.url) {
+        out.push({ id: n.id, parentId: n.parentId, index: n.index, url: n.url, title: n.title || n.url,
+          dateAdded: n.dateAdded || 0, folder: path.join(' / '), managed: !!n.unmodifiable });
+      } else {
+        flattenBookmarks(n.children, n.title ? path.concat(n.title) : path, out);
+      }
+    }
+    return out;
+  }
+
+  function analyzeBookmarks(tree, opts) {
+    const all = flattenBookmarks(tree, [], []).filter((b) => !b.managed && isArchivable(b.url));
+    const byKey = new Map();
+    for (const b of all) {
+      const key = urlKey(b.url);
+      if (!byKey.has(key)) byKey.set(key, []);
+      byKey.get(key).push(b);
+    }
+    // The newest copy stays; the rest are offered for removal.
+    const duplicates = [];
+    for (const list of byKey.values()) {
+      if (list.length > 1) duplicates.push(...list.sort((a, b) => b.dateAdded - a.dateAdded).slice(1));
+    }
+    const cutoff = opts.now - opts.years * 365 * DAY;
+    const old = all.filter((b) => b.dateAdded && b.dateAdded < cutoff).sort((a, b) => a.dateAdded - b.dateAdded);
+    return { all, duplicates, old };
+  }
+
+  // ---------- link checking ----------
+  function isPublicHttpUrl(url) {
+    const u = TH.parseUrl(url);
+    if (!u || (u.protocol !== 'http:' && u.protocol !== 'https:')) return false;
+    const h = u.hostname.toLowerCase().replace(/\.$/, '');
+    if (h.startsWith('[')) return !/^\[(::|f[cd]|fe[89ab])/.test(h);
+    if (!h.includes('.') || /\.(local|localhost|internal|lan|home|arpa)$/.test(h)) return false;
+    return !/^(0|10|127)\.|^169\.254\.|^192\.168\.|^172\.(1[6-9]|2\d|3[01])\.|^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(h);
+  }
+
+  function classifyLink(status) {
+    if (status === 0) return 'unreachable';
+    if (status === 404 || status === 410) return 'dead';
+    if (status >= 200 && status < 400) return 'ok';
+    return 'unsure';
+  }
+
+  Object.assign(TH, {
+    DAY, TEXT_LIMIT, isArchivable, urlKey, tabUrl, serialQueue, sanitizeConfig,
+    effectiveLastUsed, updateAge, autoArchiveCandidates, triageQueue, makeArchiveEntry,
+    searchItems, xmlEscape, omniboxSuggestions, snoozeTime, buildSnapshot, snapshotSignature,
+    exportMarkdown, exportJson, buildBackup, parseBackup, analyzeBookmarks, isPublicHttpUrl, classifyLink
+  });
+})(typeof globalThis !== 'undefined' ? globalThis : this);

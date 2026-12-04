@@ -1,0 +1,336 @@
+'use strict';
+
+(function () {
+  const TH = window.TH;
+  const DB = window.THDB;
+  const { send, esc, when, download, resultHtml } = window.UI;
+  const $ = (id) => document.getElementById(id);
+  const lines = (text) => text.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean);
+  const WEB = { origins: ['http://*/*', 'https://*/*'] };
+  let view = 'search';
+  let config = TH.defaultConfig();
+
+  let toastTimer = null;
+  let undoBatchId = null;
+  function toast(text, batchId) {
+    undoBatchId = batchId || null;
+    $('toast-text').textContent = text;
+    $('toast-undo').hidden = !undoBatchId;
+    $('toast').hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { $('toast').hidden = true; }, 15000);
+  }
+  $('toast-undo').addEventListener('click', async () => {
+    $('toast').hidden = true;
+    await send({ type: 'undoBatch', batchId: undoBatchId });
+    show(view);
+  });
+
+  const link = (url, title) => (TH.isArchivable(url)
+    ? '<a href="' + esc(url) + '" target="_blank" rel="noreferrer">' + esc(title || url) + '</a>'
+    : esc(title || url));
+
+  // ---------- search ----------
+  let hits = [];
+  let searchTimer = null;
+  async function runSearch() {
+    const query = $('q').value.trim();
+    const resp = query ? await send({ type: 'search', query, limit: 60 }) : { results: [] };
+    if (query !== $('q').value.trim()) return;
+    hits = resp.results || [];
+    $('hits').innerHTML = hits.map(resultHtml).join('') || (query ? '<p class="muted">' + esc(resp.error || 'Nothing found.') + '</p>' : '');
+  }
+  $('q').addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(runSearch, 150); });
+  $('hits').addEventListener('click', async (e) => {
+    const hit = e.target.closest('[data-result]');
+    if (!hit) return;
+    await send({ type: 'openResult', result: hits[Number(hit.dataset.result)] });
+    runSearch();
+  });
+
+  async function syncGrants() {
+    for (const [id, name] of [['grant-history', 'history'], ['grant-bookmarks', 'bookmarks'], ['bm-grant', 'bookmarks']]) {
+      $(id).hidden = await chrome.permissions.contains({ permissions: [name] });
+    }
+  }
+  for (const [id, name] of [['grant-history', 'history'], ['grant-bookmarks', 'bookmarks'], ['bm-grant', 'bookmarks']]) {
+    $(id).addEventListener('click', async () => {
+      await chrome.permissions.request({ permissions: [name] });
+      await syncGrants();
+      runSearch();
+    });
+  }
+
+  // ---------- archive ----------
+  let archive = [];
+  let shown = [];
+  const picked = new Set();
+  async function loadArchive() {
+    archive = (await DB.all('archive')).sort((a, b) => b.archivedAt - a.archivedAt);
+    for (const id of Array.from(picked)) if (!archive.some((e) => e.id === id)) picked.delete(id);
+    const week = archive.filter((e) => e.reason === 'auto' && Date.now() - e.archivedAt < 7 * TH.DAY);
+    $('week-summary').textContent = week.length ? 'Moved here automatically this week: ' + week.length : 'Nothing was archived automatically this week.';
+    const batches = new Map();
+    for (const e of week) batches.set(e.batchId, (batches.get(e.batchId) || []).concat(e));
+    $('week-batches').innerHTML = Array.from(batches, ([id, list]) =>
+      '<button class="btn btn-small" data-undo="' + esc(id) + '">Undo ' + list.length + ' from ' + esc(when(list[0].archivedAt)) + '</button>').join('');
+    renderArchive();
+  }
+  function renderArchive() {
+    const q = $('archive-filter').value.trim().toLowerCase();
+    shown = archive.filter((e) => !q || [e.title, e.url, e.note, e.groupTitle].some((v) => String(v || '').toLowerCase().includes(q)));
+    $('archive-count').textContent = shown.length + ' of ' + archive.length + ', ' + picked.size + ' selected' + (shown.length > 300 ? ' (first 300 listed)' : '');
+    $('archive-list').innerHTML = shown.slice(0, 300).map((e) =>
+      '<li><input type="checkbox" data-pick="' + esc(e.id) + '"' + (picked.has(e.id) ? ' checked' : '') + ' aria-label="Select">' +
+      '<div class="item-text">' + link(e.url, e.title) + '<small>' + esc(e.url) + '</small>' +
+      '<small>' + esc(e.reason) + ' · ' + esc(when(e.archivedAt)) + (e.groupTitle ? ' · ' + esc(e.groupTitle) : '') + '</small>' +
+      (e.note ? '<span class="note-text">' + esc(e.note) + '</span>' : '') + '</div>' +
+      '<button class="btn btn-small" data-restore="' + esc(e.id) + '">Restore</button></li>').join('') || '<li class="muted">Nothing here yet.</li>';
+  }
+  const chosen = () => archive.filter((e) => picked.has(e.id));
+  $('archive-filter').addEventListener('input', renderArchive);
+  $('archive-all').addEventListener('change', (e) => {
+    shown.forEach((x) => (e.target.checked ? picked.add(x.id) : picked.delete(x.id)));
+    renderArchive();
+  });
+  $('archive-list').addEventListener('change', (e) => {
+    const id = e.target.dataset.pick;
+    if (!id) return;
+    if (e.target.checked) picked.add(id);
+    else picked.delete(id);
+    renderArchive();
+  });
+  async function restore(ids) {
+    const r = await send({ type: 'restoreArchive', ids });
+    toast(r.error || 'Restored ' + r.restored + (r.failed ? ', ' + r.failed + ' could not be reopened' : '') + '.');
+    await loadArchive();
+  }
+  $('archive-list').addEventListener('click', (e) => { if (e.target.dataset.restore) restore([e.target.dataset.restore]); });
+  $('archive-restore').addEventListener('click', () => {
+    if (picked.size === 0 || (picked.size > 15 && !confirm('Reopen ' + picked.size + ' tabs?'))) return;
+    restore(Array.from(picked));
+  });
+  $('archive-delete').addEventListener('click', async () => {
+    if (picked.size === 0 || !confirm('Permanently delete ' + picked.size + ' archived entries?')) return;
+    await send({ type: 'deleteArchive', ids: Array.from(picked) });
+    await loadArchive();
+  });
+  $('archive-md').addEventListener('click', () => download('archive.md', TH.exportMarkdown(picked.size ? chosen() : shown, 'Archive'), 'text/markdown'));
+  $('archive-json').addEventListener('click', () => download('archive.json', JSON.stringify(picked.size ? chosen() : shown, null, 2), 'application/json'));
+  $('week-batches').addEventListener('click', async (e) => {
+    if (!e.target.dataset.undo) return;
+    await send({ type: 'undoBatch', batchId: e.target.dataset.undo });
+    await loadArchive();
+  });
+
+  // ---------- triage ----------
+  let queue = [];
+  let busy = false;
+  async function loadTriage() {
+    queue = (await send({ type: 'triage' })).tabs || [];
+    renderTriage();
+  }
+  function renderTriage() {
+    const t = queue[0];
+    $('triage-card').innerHTML = t
+      ? '<h2 class="table-title">' + esc(t.title) + '</h2><p class="muted">' + esc(t.url) + '</p><p>Last used ' + esc(when(t.lastUsed)) + '. ' + queue.length + ' left in this round.</p>'
+      : '<p>Nothing to triage. <button class="btn btn-small" id="triage-more">Load more</button></p>';
+  }
+  async function decide(action) {
+    const t = queue[0];
+    if (!t || busy) return;
+    busy = true;
+    try {
+      if (action === 'jump') return void await send({ type: 'focusTab', tabId: t.id, windowId: t.windowId });
+      if (action === 'keep') await send({ type: 'keepTab', tabId: t.id });
+      if (action === 'close') await send({ type: 'closeTabs', tabIds: [t.id] });
+      if (action === 'archive') {
+        const r = await send({ type: 'archiveTabs', tabIds: [t.id], reason: 'triage' });
+        if (r.archived) toast('Archived “' + t.title + '”.', r.batchId);
+      }
+      queue.shift();
+      renderTriage();
+    } finally {
+      busy = false;
+    }
+  }
+  document.querySelectorAll('[data-triage]').forEach((b) => b.addEventListener('click', () => decide(b.dataset.triage)));
+  $('triage-card').addEventListener('click', (e) => { if (e.target.id === 'triage-more') loadTriage(); });
+  document.addEventListener('keydown', (e) => {
+    if (view !== 'triage' || e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.target.closest('input, textarea, select')) return;
+    const action = { k: 'keep', a: 'archive', c: 'close', j: 'jump' }[e.key.toLowerCase()];
+    if (action) decide(action);
+  });
+
+  // ---------- snoozed and snapshots ----------
+  async function loadSnoozed() {
+    const rows = (await DB.all('snoozed')).sort((a, b) => a.wakeAt - b.wakeAt);
+    $('snoozed-list').innerHTML = rows.map((r) =>
+      '<li><div class="item-text">' + link(r.url, r.title) + '<small>Returns ' + esc(when(r.wakeAt)) + '</small>' +
+      (r.note ? '<span class="note-text">' + esc(r.note) + '</span>' : '') + '</div>' +
+      '<button class="btn btn-small" data-wake="' + esc(r.id) + '">Wake now</button></li>').join('') || '<li class="muted">Nothing is snoozed.</li>';
+  }
+  $('snoozed-list').addEventListener('click', async (e) => {
+    if (!e.target.dataset.wake) return;
+    await send({ type: 'wakeSnoozed', ids: [e.target.dataset.wake] });
+    await loadSnoozed();
+  });
+  async function loadSnapshots() {
+    const rows = (await DB.all('snapshots')).sort((a, b) => b.at - a.at);
+    $('snapshot-list').innerHTML = rows.map((s) =>
+      '<li><div class="item-text">' + esc(when(s.at)) + '<small>' + esc(s.reason) + ' · ' + s.count + ' tabs in ' + s.windows.length + ' windows</small></div>' +
+      '<button class="btn btn-small" data-open="' + esc(s.id) + '" data-count="' + s.count + '">Reopen</button>' +
+      '<button class="btn btn-small btn-danger" data-drop="' + esc(s.id) + '">Delete</button></li>').join('') || '<li class="muted">No snapshots yet.</li>';
+  }
+  $('snapshot-now').addEventListener('click', async () => { await send({ type: 'takeSnapshot' }); await loadSnapshots(); });
+  $('snapshot-list').addEventListener('click', async (e) => {
+    const { open, drop, count } = e.target.dataset;
+    if (open && confirm('Open ' + count + ' tabs in new windows? Your current tabs stay as they are.')) {
+      const r = await send({ type: 'restoreSnapshot', id: open });
+      toast(r.error || 'Opened ' + r.opened + ' tabs.');
+    }
+    if (drop && confirm('Delete this snapshot?')) {
+      await send({ type: 'deleteSnapshots', ids: [drop] });
+      await loadSnapshots();
+    }
+  });
+
+  // ---------- bookmarks ----------
+  let marks = [];
+  let checking = null;
+  const markPicked = new Set();
+  function renderMarks() {
+    $('bm-list').innerHTML = marks.slice(0, 500).map((b) =>
+      '<li><input type="checkbox" data-bm="' + esc(b.id) + '"' + (markPicked.has(b.id) ? ' checked' : '') + ' aria-label="Select">' +
+      '<div class="item-text">' + link(b.url, b.title) + '<small>' + esc(b.url) + '</small><small>' + esc(b.folder) + ' · added ' + esc(when(b.dateAdded)) +
+      (b.verdict ? ' · ' + esc(b.verdict) + (b.status ? ' (' + b.status + ')' : '') : '') + '</small></div></li>').join('');
+  }
+  async function findMarks(kind) {
+    if (checking) return;
+    const r = await send({ type: 'bookmarkReport', years: Number($('bm-years').value) });
+    markPicked.clear();
+    $('bm-all').checked = false;
+    marks = r.error ? [] : r[kind];
+    $('bm-status').textContent = r.error || marks.length + (kind === 'old' ? ' old' : ' extra copies') + ' of ' + r.all.length + ' bookmarks' + (marks.length > 500 ? ' (first 500 listed)' : '') + '.';
+    renderMarks();
+  }
+  $('bm-duplicates').addEventListener('click', () => findMarks('duplicates'));
+  $('bm-old').addEventListener('click', () => findMarks('old'));
+  $('bm-all').addEventListener('change', (e) => {
+    marks.slice(0, 500).forEach((b) => (e.target.checked ? markPicked.add(b.id) : markPicked.delete(b.id)));
+    renderMarks();
+  });
+  $('bm-list').addEventListener('change', (e) => {
+    const id = e.target.dataset.bm;
+    if (!id) return;
+    if (e.target.checked) markPicked.add(id);
+    else markPicked.delete(id);
+  });
+  $('bm-archive').addEventListener('click', async () => {
+    if (checking || markPicked.size === 0) return;
+    if (!confirm('Remove ' + markPicked.size + ' bookmarks from Chrome and keep them in the archive?')) return;
+    const r = await send({ type: 'archiveBookmarks', ids: Array.from(markPicked) });
+    if (r.error) return toast(r.error);
+    marks = marks.filter((b) => !markPicked.has(b.id));
+    markPicked.clear();
+    renderMarks();
+    toast('Moved ' + r.archived + ' bookmarks to the archive.', r.batchId);
+  });
+  $('bm-check').addEventListener('click', async () => {
+    if (checking || marks.length === 0) return;
+    if (!(await chrome.permissions.request(WEB))) return;
+    checking = new AbortController();
+    $('bm-stop').hidden = false;
+    const targets = marks.slice(0, 500);
+    const flagged = [];
+    let done = 0;
+    await window.checkLinks(targets, checking.signal, (item, result) => {
+      done += 1;
+      if (result.verdict === 'dead' || result.verdict === 'unreachable') flagged.push({ ...item, ...result });
+      $('bm-status').textContent = 'Checked ' + done + ' of ' + targets.length + ', ' + flagged.length + ' look broken.';
+    });
+    const stopped = checking.signal.aborted;
+    checking = null;
+    $('bm-stop').hidden = true;
+    marks = flagged;
+    markPicked.clear();
+    $('bm-all').checked = false;
+    $('bm-status').textContent = (stopped ? 'Stopped. ' : 'Done. ') + flagged.length + ' of ' + done + ' checked look broken.';
+    renderMarks();
+  });
+  $('bm-stop').addEventListener('click', () => { if (checking) checking.abort(); });
+
+  // ---------- settings ----------
+  async function loadSettings() {
+    config = (await send({ type: 'getState' })).config;
+    document.querySelectorAll('[data-setting]').forEach((el) => {
+      const v = config[el.dataset.setting];
+      if (el.type === 'checkbox') el.checked = v;
+      else el.value = Array.isArray(v) ? v.join('\n') : v;
+    });
+    $('text-enabled').checked = config.textIndexEnabled;
+  }
+  async function save(patch) {
+    const r = await send({ type: 'setConfig', patch });
+    if (r.error) toast(r.error);
+    await loadSettings();
+  }
+  document.querySelectorAll('[data-setting]').forEach((el) => el.addEventListener('change', () => {
+    const value = el.type === 'checkbox' ? el.checked : el.tagName === 'TEXTAREA' ? lines(el.value) : el.value;
+    save({ [el.dataset.setting]: value });
+  }));
+  $('aa-preview').addEventListener('click', async () => {
+    const tabs = (await send({ type: 'autoArchivePreview' })).tabs || [];
+    $('aa-list').innerHTML = '<li class="muted">' + tabs.length + ' tabs would be archived now.</li>' +
+      tabs.slice(0, 100).map((t) => '<li><div class="item-text">' + esc(t.title) + '<small>' + esc(t.url) + '</small></div></li>').join('');
+  });
+  $('aa-run').addEventListener('click', async () => {
+    if (!config.autoArchiveEnabled) return toast('Turn auto-archive on first.');
+    const r = await send({ type: 'runAutoArchive' });
+    toast(r.error || 'Archived ' + r.archived + ' tabs.', r.archived ? r.batchId : null);
+  });
+  $('text-enabled').addEventListener('change', async (e) => {
+    const on = e.target.checked;
+    if (on && !(await chrome.permissions.request({ permissions: ['scripting'], ...WEB }))) {
+      e.target.checked = false;
+      return;
+    }
+    await save({ textIndexEnabled: on });
+    $('text-status').textContent = on ? 'On. Pages are saved as they load.' : 'Off. Saved text was deleted.';
+  });
+  $('text-index').addEventListener('click', async () => {
+    if (!config.textIndexEnabled) return void ($('text-status').textContent = 'Turn page text on first.');
+    $('text-status').textContent = 'Indexing…';
+    const r = await send({ type: 'indexAllTabs' });
+    $('text-status').textContent = r.error || 'Saved text from ' + r.indexed + ' tabs.';
+  });
+  $('text-clear').addEventListener('click', async () => {
+    await send({ type: 'clearPageText' });
+    $('text-status').textContent = 'Saved text deleted.';
+  });
+  $('backup-export').addEventListener('click', async () => {
+    download('tab-haven-backup.json', JSON.stringify(await send({ type: 'exportData' }), null, 2), 'application/json');
+  });
+  $('backup-import').addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file || !confirm('Import ' + file.name + '? Settings are replaced; archive, notes and snoozed tabs are merged.')) return;
+    const r = await send({ type: 'importData', text: await file.text() });
+    $('backup-status').textContent = r.error || 'Imported ' + r.archive + ' archived, ' + r.notes + ' notes, ' + r.snoozed + ' snoozed.';
+    await loadSettings();
+  });
+
+  // ---------- navigation ----------
+  const LOADERS = { search: runSearch, archive: loadArchive, triage: loadTriage, snoozed: loadSnoozed, snapshots: loadSnapshots, bookmarks: async () => {}, settings: loadSettings };
+  function show(name) {
+    view = Object.hasOwn(LOADERS, name) ? name : 'search';
+    document.querySelectorAll('[data-view]').forEach((s) => { s.hidden = s.dataset.view !== view; });
+    document.querySelectorAll('[data-nav]').forEach((b) => b.classList.toggle('active', b.dataset.nav === view));
+    history.replaceState(null, '', location.pathname + location.search + '#' + view);
+    LOADERS[view]().catch((e) => toast(String(e.message || e)));
+  }
+  document.querySelectorAll('[data-nav]').forEach((b) => b.addEventListener('click', () => show(b.dataset.nav)));
+  $('q').value = new URLSearchParams(location.search).get('q') || '';
+  syncGrants();
+  show(location.hash.slice(1));
+})();

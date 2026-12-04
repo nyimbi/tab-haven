@@ -1,0 +1,131 @@
+'use strict';
+
+const fs = require('fs');
+const vm = require('vm');
+const path = require('path');
+
+const ctx = { console, URL };
+ctx.globalThis = ctx;
+vm.createContext(ctx);
+for (const f of ['shared.js', 'core.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), ctx);
+const TH = ctx.TH;
+
+let pass = 0;
+let fail = 0;
+const ck = (label, cond, extra) => {
+  if (cond) pass++;
+  else { fail++; console.log('  FAIL ' + label + (extra ? ' :: ' + extra : '')); }
+};
+const ids = (list) => list.map((t) => t.id).join();
+
+(async () => {
+  const D = TH.DAY;
+  const now = 1000 * D;
+
+  const q = TH.serialQueue();
+  const order = [];
+  const a = q(async () => { await null; await null; order.push(1); });
+  const b = q(async () => { throw new Error('x'); }).catch(() => order.push(2));
+  await Promise.all([a, b, q(async () => order.push(3))]);
+  ck('queue keeps order and survives errors', order.join() === '1,2,3', order.join());
+
+  const cfg = TH.sanitizeConfig({ autoArchiveDays: '3', nudgeEnabled: 'yes', evil: 1, archiveExclude: ['https://A.com/x'] });
+  ck('config coerces numbers', cfg.autoArchiveDays === 3);
+  ck('config rejects wrong types', cfg.nudgeEnabled === true);
+  ck('config drops unknown keys', !('evil' in cfg));
+  ck('config normalizes domains', cfg.archiveExclude.join() === 'a.com');
+
+  // After a restart Chrome's lastAccessed can look fresh; the stored age wins.
+  const start = now - 1000;
+  ck('stored age wins at session start', TH.effectiveLastUsed({ lastAccessed: start }, { lastUsed: now - 30 * D }, start) === now - 30 * D);
+  ck('use this session wins', TH.effectiveLastUsed({ lastAccessed: start + 120000 }, { lastUsed: 5 }, start) === start + 120000);
+  const rec = TH.updateAge({ firstSeen: 7, lastUsed: 8 }, { url: 'https://a.com', lastAccessed: now }, now, now);
+  ck('age keeps first seen', rec.firstSeen === 7 && rec.lastUsed === 8);
+
+  const old = now - 20 * D;
+  const mk = (id, extra) => ({ id, windowId: 1, url: 'https://s' + id + '.com', lastAccessed: old, ...extra });
+  const tabs = [mk(1), mk(2, { pinned: true }), mk(3, { audible: true }), mk(4, { active: true }),
+    mk(5, { lastAccessed: now - D }), mk(6, { url: 'chrome://x' }), mk(7, { url: 'https://keep.com' }),
+    mk(8, { incognito: true }), mk(9, { windowId: 2 }), mk(10)];
+  const opts = { now, days: 14, exclude: ['keep.com'] };
+  ck('auto-archive picks only stale unprotected', ids(TH.autoArchiveCandidates(tabs, opts)) === '1,10', ids(TH.autoArchiveCandidates(tabs, opts)));
+  ck('auto-archive never empties a window', TH.autoArchiveCandidates([mk(1), mk(2)], opts).length === 1);
+  const reviewed = { [TH.urlKey('https://s1.com')]: { lastUsed: old, reviewedAt: now - D } };
+  ck('kept tabs are left alone', ids(TH.autoArchiveCandidates(tabs, { ...opts, ages: reviewed })) === '10');
+  ck('triage oldest first, skips reviewed', ids(TH.triageQueue([mk(5, { lastAccessed: now - D }), mk(10), mk(1)], { now, ages: reviewed })) === '10,5');
+
+  const entry = TH.makeArchiveEntry(mk(1, { groupId: 4, title: 'T' }), { id: 'e', batchId: 'b', now, groups: [{ id: 4, title: 'Work', color: 'blue' }] });
+  ck('archive entry keeps window', entry.windowId === 1);
+  ck('archive entry keeps group', entry.groupTitle === 'Work' && entry.reason === 'manual' && entry.key.startsWith('https://s1.com'));
+
+  const items = [
+    { source: 'history', url: 'https://a.com/x', title: 'Rust book' },
+    { source: 'open', url: 'https://www.a.com/x', title: 'Rust book' },
+    { source: 'archive', url: 'https://b.com', title: 'Other', text: 'all about the rust borrow checker' },
+    { source: 'bookmark', url: 'https://c.com', title: 'Cooking' }
+  ];
+  const found = TH.searchItems('rust', items);
+  ck('search merges same page, open first', found.length === 2 && found[0].source === 'open' && found[0].sources.length === 2);
+  ck('search finds page text with snippet', found[1].snippet.includes('borrow') && !('text' in found[1]));
+  ck('search needs all terms', TH.searchItems('rust cooking', items).length === 0);
+  ck('empty search', TH.searchItems(' ', items).length === 0);
+  const sug = TH.omniboxSuggestions([{ source: 'open', url: 'https://a.com/?a=1&b=<', title: '<x> & "y"' }, { source: 'open', url: 'javascript:1' }]);
+  ck('omnibox escapes and filters', sug.length === 1 && sug[0].description.includes('&lt;x&gt; &amp;'));
+
+  const wed = new Date(2026, 11, 2, 15, 0).getTime();
+  ck('snooze later', TH.snoozeTime('later', wed) === wed + 3 * 3600000);
+  ck('snooze tomorrow 9am', TH.snoozeTime('tomorrow', wed) === new Date(2026, 11, 3, 9).getTime());
+  ck('snooze monday', TH.snoozeTime('monday', wed) === new Date(2026, 11, 7, 9).getTime());
+  ck('snooze monday from monday', TH.snoozeTime('monday', new Date(2026, 11, 7, 8).getTime()) === new Date(2026, 11, 14, 9).getTime());
+  ck('snooze unknown', TH.snoozeTime('never', wed) === 0);
+
+  const snap = TH.buildSnapshot([mk(2, { index: 1 }), mk(1, { index: 0 }), mk(6, { url: 'chrome://x', index: 2 })], [], { id: 's', now, reason: 'daily' });
+  ck('snapshot ordered, internal skipped', snap.count === 2 && snap.windows[0].tabs[0].url === 'https://s1.com');
+  ck('snapshot signature ignores time', TH.snapshotSignature(snap) === TH.snapshotSignature({ ...snap, at: 1 }));
+
+  const md = TH.exportMarkdown([{ title: 'A [b]', url: 'https://a.com/(x)', groupTitle: 'G', note: 'why' }], 'Out');
+  ck('markdown escapes', md.includes('## G') && md.includes('- [A \\[b\\]](https://a.com/%28x%29): why'), md);
+
+  ck('json export keeps group', JSON.parse(TH.exportJson([{ url: 'https://a.com', groupTitle: 'G' }]))[0].group === 'G');
+
+  const backup = TH.buildBackup({ config: { autoArchiveDays: 9 }, archive: [{ url: 'javascript:alert(1)' }, { url: 'https://ok.com', extra: 1 }],
+    notes: [{ url: 'https://ok.com', note: 'n' }], snoozed: [{ url: 'https://ok.com' }] }, now);
+  const parsed = TH.parseBackup(JSON.stringify(backup));
+  ck('import drops unsafe urls and unknown fields', parsed.archive.length === 1 && !('extra' in parsed.archive[0]));
+  ck('import keeps config and notes', parsed.config.autoArchiveDays === 9 && parsed.notes.length === 1 && parsed.snoozed.length === 0);
+  let threw = 0;
+  for (const bad of ['nope', '{"app":"other"}']) { try { TH.parseBackup(bad); } catch (e) { threw++; } }
+  ck('import rejects other files', threw === 2);
+
+  const tree = [{ title: '', children: [{ title: 'Bar', children: [
+    { id: '1', url: 'https://a.com', dateAdded: now - 900 * D },
+    { id: '2', url: 'https://www.a.com', dateAdded: now - D },
+    { id: '3', url: 'https://m.com', dateAdded: now - 900 * D, unmodifiable: 'managed' }] }] }];
+  const bm = TH.analyzeBookmarks(tree, { now, years: 2 });
+  ck('bookmark duplicates keep newest', bm.duplicates.map((x) => x.id).join() === '1');
+  ck('old bookmarks, managed excluded', bm.old.map((x) => x.id).join() === '1' && bm.old[0].folder === 'Bar');
+
+  ck('public url', TH.isPublicHttpUrl('https://example.com/a') && TH.isPublicHttpUrl('http://8.8.8.8/'));
+  for (const u of ['http://localhost/', 'http://127.0.0.1/', 'http://2130706433/', 'http://192.168.1.1/', 'http://172.20.0.1/',
+    'http://169.254.169.254/', 'http://nas.local/', 'http://router/', 'http://[::1]/', 'file:///etc/hosts']) {
+    ck('private or non-web skipped ' + u, !TH.isPublicHttpUrl(u));
+  }
+  ck('link classes', ['ok', 'dead', 'dead', 'unsure', 'unsure', 'unreachable'].join() === [200, 404, 410, 403, 503, 0].map(TH.classifyLink).join());
+
+  const os = require('os');
+  const { stage } = require('../tools/package.js');
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'th-pkg-'));
+  const { manifest, files } = stage(out);
+  ck('package has no debugger', !manifest.permissions.includes('debugger'));
+  const wanted = [manifest.background.service_worker, manifest.action.default_popup, manifest.options_ui.page, manifest.side_panel.default_path, 'library.html', ...Object.values(manifest.icons)];
+  for (const f of files.filter((f) => f.endsWith('.html'))) {
+    for (const m of fs.readFileSync(path.join(out, f), 'utf8').matchAll(/(?:src|href)="([\w-]+\.(?:js|css|html))"/g)) wanted.push(m[1]);
+  }
+  for (const f of fs.readFileSync(path.join(out, 'background.js'), 'utf8').matchAll(/'([\w-]+\.js)'/g)) wanted.push(f[1]);
+  ck('package is complete', wanted.every((f) => files.includes(f)), wanted.filter((f) => !files.includes(f)).join());
+  ck('package hides memory section', fs.readFileSync(path.join(out, 'dashboard.html'), 'utf8').includes('<details hidden>'));
+  fs.rmSync(out, { recursive: true, force: true });
+
+  console.log('tab_haven core: ' + pass + ' passed, ' + fail + ' failed');
+  if (fail > 0) process.exit(1);
+})();

@@ -45,8 +45,18 @@
     return '<span class="favicon placeholder" aria-hidden="true"></span>';
   }
 
+  let found = [];
+  async function runSearch() {
+    const asked = query.trim();
+    if (!asked) return render();
+    const resp = await send({ type: 'search', query: asked, limit: 40 });
+    if (asked !== query.trim()) return;
+    found = (resp && resp.results) || [];
+    els.results.innerHTML = found.map(window.UI.resultHtml).join('') || '<div class="empty">Nothing found.</div>';
+  }
+
   function render() {
-    if (!state) return;
+    if (!state || query.trim()) return;
     const tabs = state.tabs || [];
     const dupIds = new Set();
     (state.duplicates || []).forEach((d) => (d.tabIds || []).forEach((id) => dupIds.add(id)));
@@ -103,10 +113,16 @@
 
   els.q.addEventListener('input', () => {
     query = els.q.value || '';
-    render();
+    runSearch();
   });
 
   els.results.addEventListener('click', async (e) => {
+    const hit = e.target.closest('[data-result]');
+    if (hit) {
+      await send({ type: 'openResult', result: found[Number(hit.dataset.result)] });
+      window.close();
+      return;
+    }
     const row = e.target.closest('.result');
     if (!row) return;
     const tabId = Number(row.getAttribute('data-tab-id'));
@@ -150,5 +166,31 @@
     await refresh();
   });
 
+  async function initCurrentTab() {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (!tab) return;
+    const byId = (id) => document.getElementById(id);
+    // sidePanel.open must run directly inside the click, so no awaits before it.
+    byId('side-panel').addEventListener('click', () => {
+      chrome.sidePanel.open({ windowId: tab.windowId }).then(() => window.close());
+    });
+    byId('library').addEventListener('click', () => { chrome.tabs.create({ url: 'library.html' }); });
+    byId('archive-tab').addEventListener('click', async () => {
+      const r = await send({ type: 'archiveTabs', tabIds: [tab.id] });
+      if (r && r.archived) window.close();
+      else els.meta.textContent = 'This page cannot be archived.';
+    });
+    const nudge = await send({ type: 'nudge', tabId: tab.id });
+    if (nudge && nudge.other) {
+      byId('nudge').hidden = false;
+      byId('nudge-text').textContent = 'Already open: ' + nudge.other.title;
+      byId('nudge-jump').addEventListener('click', async () => {
+        await send({ type: 'jumpToDuplicate', tabId: tab.id });
+        window.close();
+      });
+    }
+  }
+
+  initCurrentTab();
   refresh();
 })();

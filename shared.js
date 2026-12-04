@@ -38,7 +38,14 @@
     confirmBulkClose: true,
     groupRules: [],
     dupeWhitelist: [],
-    heapEnabled: false
+    heapEnabled: false,
+    autoArchiveEnabled: false,
+    autoArchiveDays: 14,
+    archiveExclude: [],
+    nudgeEnabled: true,
+    snapshotsEnabled: true,
+    textIndexEnabled: false,
+    textExclude: ['accounts.google.com', 'mail.google.com', 'outlook.live.com', 'outlook.office.com']
   };
 
   function defaultConfig() {
@@ -294,7 +301,8 @@
     const hayTitle = normalizeText(tab.title);
     const hayUrl = normalizeText(tab.url);
     const hayDomain = normalizeText(getDomain(tab.url || ''));
-    return hayTitle.indexOf(needle) !== -1 ||
+    return normalizeText(tab.note).indexOf(needle) !== -1 ||
+      hayTitle.indexOf(needle) !== -1 ||
       hayUrl.indexOf(needle) !== -1 ||
       hayDomain.indexOf(needle) !== -1;
   }

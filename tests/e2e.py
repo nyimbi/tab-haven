@@ -1,0 +1,382 @@
+"""Browser tests. Needs the Python playwright package and its Chromium (`playwright install chromium`).
+
+Run: python3 tests/e2e.py   (set CHROME_PATH to use a particular Chromium build)
+
+Optional permissions cannot be accepted by automation, so the test copy of the
+manifest declares them as required. The address bar and the permission prompts
+are therefore not covered.
+"""
+import asyncio
+import functools
+import glob
+import http.server
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+from pathlib import Path
+
+from playwright.async_api import async_playwright
+
+sys.dont_write_bytecode = True
+
+SRC = Path(__file__).resolve().parent.parent
+
+
+def find_chrome() -> str | None:
+	if os.environ.get('CHROME_PATH'):
+		return os.environ['CHROME_PATH']
+	pattern = os.path.expanduser('~/Library/Caches/ms-playwright/chromium-*/*/*.app/Contents/MacOS/*')
+	found = sorted(glob.glob(pattern))
+	return found[-1] if found else None
+
+
+class Quiet(http.server.SimpleHTTPRequestHandler):
+	def log_message(self, *args) -> None:
+		pass
+
+
+def serve(root: str) -> tuple[http.server.ThreadingHTTPServer, str]:
+	server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Quiet, directory=root))
+	threading.Thread(target=server.serve_forever, daemon=True).start()
+	return server, f'http://127.0.0.1:{server.server_port}/'
+
+
+def build(tmp: str, memory: bool) -> str:
+	ext = f'{tmp}/ext-{memory}'
+	shutil.copytree(SRC, ext, ignore=shutil.ignore_patterns('.git', 'sources', 'dist', '__pycache__'))
+	path = Path(ext, 'manifest.json')
+	manifest = json.loads(path.read_text())
+	manifest['permissions'] += manifest.pop('optional_permissions')
+	manifest['host_permissions'] = manifest.pop('optional_host_permissions')
+	path.write_text(json.dumps(manifest))
+	if memory:
+		subprocess.run(['node', f'{ext}/tools/memory-permission.js', 'on', str(path)], check=True, capture_output=True)
+	return ext
+
+
+class Browser:
+	def __init__(self, p, ext: str, profile: str) -> None:
+		self.p, self.ext, self.profile = p, ext, profile
+		self.errors: list[str] = []
+
+	async def __aenter__(self) -> 'Browser':
+		options = {'headless': False, 'accept_downloads': True, 'ignore_default_args': ['--disable-extensions'],
+			'args': ['--headless=new', f'--disable-extensions-except={self.ext}', f'--load-extension={self.ext}']}
+		if find_chrome():
+			options['executable_path'] = find_chrome()
+		self.ctx = await self.p.chromium.launch_persistent_context(self.profile, **options)
+		worker = self.ctx.service_workers[0] if self.ctx.service_workers else await self.ctx.wait_for_event('serviceworker')
+		self.worker = worker
+		self.root = f'chrome-extension://{worker.url.split("/")[2]}/'
+		self.home = await self.page('dashboard.html')
+		return self
+
+	async def __aexit__(self, *exc) -> None:
+		await self.ctx.close()
+
+	async def page(self, name: str):
+		page = await self.ctx.new_page()
+		page.on('pageerror', lambda e: self.errors.append(f'{name}: {e}'))
+		page.on('console', lambda m: m.type == 'error' and self.errors.append(f'{name}: {m.text}'))
+		page.on('dialog', lambda d: asyncio.ensure_future(d.accept()))
+		await page.goto(self.root + name)
+		return page
+
+	async def send(self, message: dict) -> dict:
+		reply = self.home.evaluate('m => chrome.runtime.sendMessage(m)', message)
+		return await asyncio.wait_for(reply, 30)
+
+	async def db(self, store: str) -> list[dict]:
+		return await self.home.evaluate(
+			"""s => new Promise((ok, no) => { const o = indexedDB.open('tab-haven');
+			o.onsuccess = () => { const r = o.result.transaction(s).objectStore(s).getAll();
+			r.onsuccess = () => { ok(r.result); o.result.close(); }; r.onerror = no; }; })""", store)
+
+	async def tabs(self) -> list[dict]:
+		return (await self.send({'type': 'getState'}))['tabs']
+
+	async def open(self, url: str) -> int:
+		page = await self.ctx.new_page()
+		await page.goto(url)
+		await self.home.wait_for_timeout(250)
+		return [t['id'] for t in await self.tabs() if t['url'] == url][-1]
+
+
+async def check_groups_and_memory(b: Browser, base: str, memory: bool) -> None:
+	for q in ('a', 'a'):
+		await b.open(f'{base}?{q}')
+	dash = b.home
+	await dash.bring_to_front()
+	await dash.click('text=Group rules')
+	await dash.select_option('#rule-match', 'title_regex')
+	await dash.fill('#rule-pattern', '(')
+	await dash.click('#rule-form button[type=submit]')
+	assert (await b.send({'type': 'getState'}))['config']['groupRules'] == [], 'bad regex saved'
+	await dash.select_option('#rule-match', 'title_contains')
+	await dash.fill('#rule-pattern', 'jira')
+	await dash.fill('#rule-group', 'Work')
+	await dash.click('#rule-form button[type=submit]')
+	await dash.wait_for_selector('#rule-list li')
+	other = await dash.evaluate('async u => (await chrome.windows.create({url:[u+"?w2", u+"?w2b"]})).id', base)
+	await dash.wait_for_timeout(800)
+	await b.send({'type': 'applyGroupRules'})
+	again = await b.send({'type': 'applyGroupRules'})
+	state = await b.send({'type': 'getState'})
+	web = [t for t in state['tabs'] if t['url'].startswith(base)]
+	assert all(t['groupId'] != -1 for t in web), web
+	assert len([g for g in state['groups'] if g['title'] == 'Work']) == 2, state['groups']
+	assert sum(t['windowId'] == other for t in web) == 2, 'tabs changed window'
+	assert again['groupsCreated'] == 0 and again['applied'] == 0, again
+	await dash.check('#rule-list [data-rule-flag=auto]')
+	await dash.wait_for_timeout(300)
+	await b.open(base + '?n1')
+	await dash.wait_for_timeout(800)
+	assert all(t['groupId'] != -1 for t in await b.tabs() if t['url'].startswith(base)), 'auto rule missed'
+	assert (await b.send({'type': 'getState'}))['duplicates']
+	await dash.bring_to_front()
+	await dash.click('text=Duplicate whitelist')
+	await dash.fill('#white-domain', base)
+	await dash.click('#white-form button[type=submit]')
+	await dash.wait_for_selector('#white-list li')
+	assert not (await b.send({'type': 'getState'}))['duplicates']
+	assert (await b.send({'type': 'sleepDuplicates'}))['closed'] == 0
+	await b.send({'type': 'setConfig', 'patch': {'heapEnabled': True}})
+	ids = [t['id'] for t in await b.tabs() if t['url'].startswith(base)][:2]
+	heap = await b.send({'type': 'measureHeap', 'tabIds': ids})
+	if memory:
+		assert all(heap['results'][str(i)].get('usedSize', 0) > 0 for i in ids), heap
+	else:
+		assert 'memory:on' in heap['error'], heap
+	await b.send({'type': 'setConfig', 'patch': {'groupRules': [], 'dupeWhitelist': []}})
+
+
+async def check_archive(b: Browser, base: str) -> None:
+	one = await b.open(base + '?arch1')
+	two = await b.open(base + '?arch2')
+	group = await b.home.evaluate('async i => { const g = await chrome.tabs.group({tabIds:[i]}); await chrome.tabGroups.update(g,{title:"Read"}); return g }', one)
+	assert group
+	window = [t for t in await b.tabs() if t['id'] == one][0]['windowId']
+	done = await b.send({'type': 'archiveTabs', 'tabIds': [one, two]})
+	assert done['archived'] == 2, done
+	rows = {r['url']: r for r in await b.db('archive')}
+	saved = rows[base + '?arch1']
+	assert saved['title'] == 'Jira board' and saved['groupTitle'] == 'Read' and saved['windowId'] == window and saved['archivedAt']
+	assert not [t for t in await b.tabs() if 'arch' in t['url']]
+
+	library = await b.page('library.html#archive')
+	await library.fill('#archive-filter', 'arch1')
+	await library.click('#archive-list [data-restore]')
+	await library.wait_for_selector('#toast:not([hidden])')
+	await library.wait_for_timeout(600)
+	back = [t for t in await b.tabs() if t['url'] == base + '?arch1']
+	assert back and back[0]['windowId'] == window and back[0]['groupId'] != -1, back
+	assert len(await b.db('archive')) == 1
+	assert (await b.send({'type': 'undoBatch', 'batchId': done['batchId']}))['restored'] == 1
+	assert await b.db('archive') == []
+
+	await b.home.bring_to_front()
+	await b.home.reload()
+	await b.home.wait_for_timeout(500)
+	target = [t for t in await b.tabs() if t['url'] == base + '?arch2'][0]['id']
+	await b.home.check(f'.row-check[data-id="{target}"]')
+	await b.home.click('#act-archive')
+	await b.home.wait_for_selector('#toast-undo:not([hidden])')
+	await b.home.click('#toast-undo')
+	await b.home.wait_for_timeout(600)
+	assert [t for t in await b.tabs() if t['url'] == base + '?arch2'], 'dashboard undo failed'
+	async with b.home.expect_download() as info:
+		await b.home.select_option('#act-export', 'json')
+	exported = json.loads(Path(await (await info.value).path()).read_text())
+	assert any(r['url'] == base + '?arch2' for r in exported)
+	await library.close()
+
+
+async def check_auto_archive_and_triage(b: Browser, base: str) -> None:
+	stale = await b.open(base + '?stale')
+	await b.open(base + '?fresh')
+	await b.home.bring_to_front()
+	# Age one page by editing its stored record, as if last used a month ago.
+	library = await b.page('library.html#settings')
+	old = 'async u => { const old = Date.now() - 30 * TH.DAY; await THDB.put("ages", {key: TH.urlKey(u), firstSeen: old, lastUsed: old, reviewedAt: 0}) }'
+	await library.evaluate(old, base + '?stale')
+	await b.worker.evaluate('() => chrome.storage.session.set({thSessionStart: Date.now() + 3600000})')
+	preview = await b.send({'type': 'autoArchivePreview'})
+	assert [t['id'] for t in preview['tabs']] == [stale], preview
+	assert (await b.send({'type': 'runAutoArchive'}))['archived'] == 0, 'ran while off'
+	state = await b.send({'type': 'getState'})
+	assert state['firstSeen'][str(stale)] < state['now'] - 29 * 86400000, 'stored age not used'
+	await library.check('[data-setting=autoArchiveEnabled]')
+	await library.wait_for_timeout(300)
+	assert (await b.send({'type': 'runAutoArchive'}))['archived'] == 1
+	await library.click('[data-nav=archive]')
+	await library.wait_for_selector('#week-batches [data-undo]')
+	assert 'this week: 1' in await library.inner_text('#week-summary')
+	await library.click('#week-batches [data-undo]')
+	await library.wait_for_timeout(600)
+	assert [t for t in await b.tabs() if t['url'] == base + '?stale'], 'auto undo failed'
+	await b.send({'type': 'setConfig', 'patch': {'autoArchiveEnabled': False}})
+
+	await library.bring_to_front()
+	await library.click('[data-nav=triage]')
+	await library.wait_for_selector('#triage-card h2')
+	first = (await b.send({'type': 'triage'}))['tabs'][0]['url']
+	await library.keyboard.press('k')
+	await library.wait_for_timeout(500)
+	assert first not in [t['url'] for t in (await b.send({'type': 'triage'}))['tabs']], 'keep did not stick'
+	count = len(await b.db('archive'))
+	await library.keyboard.press('a')
+	await library.wait_for_timeout(700)
+	assert len(await b.db('archive')) == count + 1, 'triage archive'
+	total = len(await b.tabs())
+	await library.keyboard.press('c')
+	await library.wait_for_timeout(600)
+	assert len(await b.tabs()) == total - 1, 'triage close'
+	await library.close()
+
+
+async def check_notes_snooze_nudge_search(b: Browser, base: str) -> None:
+	first = await b.open(base + '?n=1')
+	await b.send({'type': 'setNote', 'url': base + '?n=1', 'note': 'quarterly zebra figures'})
+	assert (await b.send({'type': 'getState'}))['notes'][str(first)] == 'quarterly zebra figures'
+	hits = (await b.send({'type': 'search', 'query': 'zebra'}))['results']
+	assert hits and hits[0]['source'] == 'open', hits
+
+	second = await b.open(base + '?n=1')
+	assert (await b.send({'type': 'nudge', 'tabId': second}))['other']['id'] == first
+	assert await b.home.evaluate('i => chrome.action.getBadgeText({tabId: i})', second) == 'dup'
+	assert (await b.send({'type': 'jumpToDuplicate', 'tabId': second}))['ok']
+	assert [t['id'] for t in await b.tabs() if t['url'] == base + '?n=1'] == [first]
+
+	assert 'error' in await b.send({'type': 'snoozeTabs', 'tabIds': [first], 'wakeAt': 1})
+	soon = await b.home.evaluate('Date.now() + 1500')
+	assert (await b.send({'type': 'snoozeTabs', 'tabIds': [first], 'wakeAt': soon}))['snoozed'] == 1
+	assert (await b.send({'type': 'search', 'query': 'zebra'}))['results'][0]['source'] == 'snoozed'
+	await b.home.wait_for_timeout(1700)
+	await b.worker.evaluate('() => wakeSnoozed((s) => s.wakeAt <= Date.now())')
+	await b.home.wait_for_timeout(500)
+	assert [t for t in await b.tabs() if t['url'] == base + '?n=1'] and await b.db('snoozed') == []
+
+	await b.home.evaluate('u => chrome.bookmarks.create({title: "Walrus manual", url: u})', base + '?bm')
+	await b.home.evaluate('u => chrome.history.addUrl({url: u})', base + '?walrus-visit')
+	sources = {r['source'] for r in (await b.send({'type': 'search', 'query': 'walrus'}))['results']}
+	assert sources == {'bookmark', 'history'}, sources
+
+
+async def check_text_snapshots_bookmarks_backup(b: Browser, base: str) -> None:
+	await b.open(base + 'story.html')
+	assert (await b.send({'type': 'search', 'query': 'pangolin'}))['results'] == [], 'indexed while off'
+	await b.send({'type': 'setConfig', 'patch': {'textIndexEnabled': True, 'textExclude': []}})
+	assert (await b.send({'type': 'indexAllTabs'}))['indexed'] > 0
+	hit = (await b.send({'type': 'search', 'query': 'pangolin'}))['results']
+	assert hit and 'pangolin' in hit[0]['snippet'], hit
+	await b.send({'type': 'setConfig', 'patch': {'textExclude': ['127.0.0.1']}})
+	assert await b.db('pages') == [], 'excluded domain kept'
+	await b.send({'type': 'setConfig', 'patch': {'textIndexEnabled': False}})
+
+	web = len([t for t in await b.tabs() if t['url'].startswith('http')])
+	snap = await b.send({'type': 'takeSnapshot'})
+	assert snap['saved']
+	assert (await b.send({'type': 'restoreSnapshot', 'id': snap['id']}))['opened'] == web
+	await b.home.wait_for_timeout(500)
+	before = len(await b.db('snapshots'))
+	extra = [t['id'] for t in await b.tabs() if t['url'].startswith('http')][-5:]
+	await b.send({'type': 'closeTabs', 'tabIds': extra})
+	assert len(await b.db('snapshots')) == before + 1, 'no snapshot before bulk close'
+
+	for title, url in (('Dup one', 'dupbm'), ('Dup two', 'dupbm'), ('Gone', 'missing.html')):
+		await b.home.evaluate('([t,u]) => chrome.bookmarks.create({title: t, url: u})', [title, base + url])
+		await b.home.wait_for_timeout(20)
+	library = await b.page('library.html#bookmarks')
+	await library.click('#bm-duplicates')
+	await library.wait_for_selector('#bm-list li')
+	assert await library.locator('#bm-list li').count() == 1
+	await library.check('#bm-all')
+	await library.click('#bm-archive')
+	await library.wait_for_selector('#toast-undo:not([hidden])')
+	count = 'async () => (await chrome.bookmarks.search({})).filter(b => b.url && b.url.endsWith("dupbm")).length'
+	assert await library.evaluate(count) == 1
+	await library.click('#toast-undo')
+	await library.wait_for_timeout(500)
+	assert await library.evaluate(count) == 2, 'bookmark undo'
+
+	# Link checking skips private addresses, so the test server stands in for a public one.
+	await library.evaluate('TH.isPublicHttpUrl = () => true')
+	verdicts = await library.evaluate("""async u => { const out = {};
+		await checkLinks([{url: u + 'story.html'}, {url: u + 'missing.html'}], new AbortController().signal,
+			(i, r) => out[i.url.split('/').pop()] = r.verdict); return out }""", base)
+	assert verdicts == {'story.html': 'ok', 'missing.html': 'dead'}, verdicts
+
+	backup = await b.send({'type': 'exportData'})
+	backup['config'].update(heapEnabled=False, textIndexEnabled=True, autoArchiveEnabled=True, autoArchiveDays=21)
+	result = await b.send({'type': 'importData', 'text': json.dumps(backup)})
+	config = (await b.send({'type': 'getState'}))['config']
+	assert 'error' not in result and config['autoArchiveDays'] == 21, result
+	assert not config['textIndexEnabled'] and not config['autoArchiveEnabled'], 'import granted consent'
+	await library.close()
+
+
+async def check_pages(b: Browser, base: str) -> None:
+	for name in ('popup.html', 'sidepanel.html', 'library.html', 'library.html?q=story#search'):
+		page = await b.page(name)
+		await page.wait_for_timeout(600)
+		if name == 'sidepanel.html':
+			await page.fill('#q', 'story')
+			await page.wait_for_selector('#hits .hit')
+			assert await page.locator('#groups details').count() > 0
+			async with page.expect_download():
+				await page.locator('#groups [data-export=md]').first.click()
+		if name == 'popup.html':
+			await page.fill('#q', 'story')
+			await page.wait_for_selector('#results .hit')
+			assert 'chrome-extension://' not in await page.inner_text('#results'), 'own pages listed'
+		if os.environ.get('SHOTS'):
+			await page.set_viewport_size({'width': 420 if name != 'library.html' else 1000, 'height': 760})
+			await page.screenshot(path=f"{os.environ['SHOTS']}/{name.split('.')[0]}.png")
+		await page.close()
+
+
+async def check_restart(p, ext: str, profile: str, base: str) -> None:
+	url = base + '?survivor'
+	async with Browser(p, ext, profile) as b:
+		await b.open(url)
+		await b.home.wait_for_timeout(500)
+		library = await b.page('library.html')
+		old = 'async u => { const old = Date.now() - 40 * TH.DAY; await THDB.put("ages", {key: TH.urlKey(u), firstSeen: old, lastUsed: old, reviewedAt: 0}) }'
+		await library.evaluate(old, url)
+	async with Browser(p, ext, profile) as b:
+		await b.open(url)
+		state = await b.send({'type': 'getState'})
+		tab = [t for t in state['tabs'] if t['url'] == url][-1]
+		assert state['firstSeen'][str(tab['id'])] < state['now'] - 39 * 86400000, 'age lost on restart'
+
+
+async def main() -> None:
+	with tempfile.TemporaryDirectory() as tmp:
+		site = f'{tmp}/site'
+		os.mkdir(site)
+		Path(site, 'index.html').write_text('<title>Jira board</title><script>window.x = new Array(1e6).fill(1)</script>')
+		Path(site, 'story.html').write_text('<title>Story</title><p>A pangolin walked past.</p>')
+		server, base = serve(site)
+		async with async_playwright() as p:
+			for memory in (False, True):
+				async with Browser(p, build(tmp, memory), f'{tmp}/profile-{memory}') as b:
+					checks = [functools.partial(check_groups_and_memory, memory=memory)]
+					if not memory:
+						checks += [check_archive, check_auto_archive_and_triage, check_notes_snooze_nudge_search,
+							check_text_snapshots_bookmarks_backup, check_pages]
+					for check in checks:
+						await check(b, base)
+						print('ok', getattr(check, '__name__', 'groups_and_memory'), 'memory' if memory else '')
+					unexpected = [e for e in b.errors if 'missing.html' not in e and '404' not in e]
+					assert not unexpected, unexpected
+			await check_restart(p, f'{tmp}/ext-False', f'{tmp}/profile-restart', base)
+			print('ok restart')
+		server.shutdown()
+
+
+if __name__ == '__main__':
+	asyncio.run(main())

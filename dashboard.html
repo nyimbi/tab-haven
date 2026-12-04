@@ -4,10 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Tab Haven</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600&amp;family=Fraunces:opsz,wght@9..144,600;9..144,700&amp;display=swap" rel="stylesheet">
   <link rel="stylesheet" href="dashboard.css">
+  <link rel="stylesheet" href="library.css">
 </head>
 <body>
   <div class="page-bg" aria-hidden="true">
@@ -69,6 +67,7 @@
         </div>
 
         <div class="toolbar-actions">
+          <a class="btn btn-ghost" href="library.html">Library</a>
           <button id="refresh" class="btn btn-ghost" title="Refresh tab list">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true" style="vertical-align:-2px">
               <path d="M20 7v5h-5M4 17v-5h5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
@@ -148,12 +147,42 @@
       <div class="actions-right">
         <div class="selection-badge empty" id="selection-info">0 selected</div>
         <div class="btn-cluster">
+          <button id="act-archive" class="btn btn-small btn-primary" title="Close and keep in the library">Archive</button>
+          <select id="act-snooze" class="select select-small" aria-label="Snooze selected tabs">
+            <option value="">Snooze…</option>
+            <option value="later">In 3 hours</option>
+            <option value="tomorrow">Tomorrow 9:00</option>
+            <option value="monday">Monday 9:00</option>
+            <option value="week">In a week</option>
+          </select>
+          <button id="act-note" class="btn btn-small">Note</button>
+          <select id="act-export" class="select select-small" aria-label="Export selected or shown tabs">
+            <option value="">Export…</option>
+            <option value="md">Markdown</option>
+            <option value="json">JSON</option>
+          </select>
           <button id="act-sleep" class="btn btn-small btn-primary">Sleep</button>
           <button id="act-ungroup" class="btn btn-small">Ungroup</button>
           <button id="act-close" class="btn btn-small btn-danger">Close</button>
         </div>
       </div>
     </section>
+
+    <div class="toast" id="toast" role="status" hidden>
+      <span id="toast-text"></span>
+      <button id="toast-undo" class="btn btn-small" hidden>Undo</button>
+    </div>
+
+    <dialog id="note-dialog" class="dialog">
+      <form method="dialog">
+        <label for="note-text">Why keep this?</label>
+        <textarea id="note-text" class="text-input" rows="4" maxlength="2000"></textarea>
+        <div class="inline-form">
+          <button class="btn btn-small btn-primary" value="save">Save note</button>
+          <button class="btn btn-small" value="cancel">Cancel</button>
+        </div>
+      </form>
+    </dialog>
 
     <section class="panel config-panel">
       <div class="config-left">
@@ -213,6 +242,7 @@
         <p class="muted">Tabs on these domains and their subdomains are never counted or closed as duplicates.</p>
       </details>
 
+      <!-- memory:start -->
       <details>
         <summary>Memory (debugger, opt-in)</summary>
         <div class="inline-form">
@@ -222,6 +252,7 @@
         </div>
         <p class="muted">Needs the debugger permission, which Chrome does not allow to be requested at runtime. Run <code>npm run memory:on</code>, then reload the extension. While measuring, Chrome shows a debugging banner. The figure is JavaScript heap only, not total tab memory, and tabs sharing a renderer process may report a shared figure.</p>
       </details>
+      <!-- memory:end -->
     </section>
 
     <section class="panel table-panel">
@@ -271,6 +302,8 @@
   </div>
 
   <script src="shared.js"></script>
+  <script src="core.js"></script>
+  <script src="ui.js"></script>
   <script src="dashboard.js"></script>
 </body>
 </html>

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tab Haven</title>
+  <link rel="stylesheet" href="dashboard.css">
+  <link rel="stylesheet" href="library.css">
+</head>
+<body class="side">
+  <input id="q" class="text-input" type="search" placeholder="Search everything" aria-label="Search everything" autocomplete="off">
+  <div id="hits"></div>
+
+  <section class="panel" id="current" aria-label="Current tab">
+    <strong id="cur-title"></strong>
+    <div class="nudge" id="nudge" hidden>
+      <span id="nudge-text"></span>
+      <button id="nudge-jump" class="btn btn-small">Jump and close this one</button>
+    </div>
+    <textarea id="cur-note" class="text-input" rows="2" maxlength="2000" placeholder="Why keep this?" aria-label="Note for this page"></textarea>
+    <div class="inline-form">
+      <button id="cur-save" class="btn btn-small">Save note</button>
+      <button id="cur-archive" class="btn btn-small btn-primary">Archive</button>
+      <select id="cur-snooze" class="select select-small" aria-label="Snooze this tab"></select>
+      <span class="muted" id="cur-status" role="status"></span>
+    </div>
+  </section>
+
+  <div class="inline-form">
+    <a class="btn btn-small" href="library.html" target="_blank">Library</a>
+    <a class="btn btn-small" href="dashboard.html" target="_blank">Dashboard</a>
+  </div>
+  <section id="groups" aria-label="Open tabs by group"></section>
+
+  <script src="shared.js"></script>
+  <script src="core.js"></script>
+  <script src="ui.js"></script>
+  <script src="sidepanel.js"></script>
+</body>
+</html>

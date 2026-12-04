@@ -1,6 +1,6 @@
 'use strict';
 
-importScripts('shared.js');
+importScripts('shared.js', 'core.js', 'db.js');
 
 const TH = self.TH;
 
@@ -135,10 +135,13 @@ async function getState() {
     group.forEach((t) => { dupCounts[t.id] = group.length; });
   });
 
+  const extras = await tabExtras(tabs);
+
   return {
     tabs,
     groups,
-    firstSeen,
+    firstSeen: { ...firstSeen, ...extras.firstSeen },
+    notes: extras.notes,
     config: cfg,
     duplicates: Array.from(dupMap.entries()).map(([key, group]) => ({
       key,
@@ -166,11 +169,27 @@ async function discardTabs(tabIds) {
   return { discarded };
 }
 
+async function snapshotBeforeClose(count) {
+  if (count >= 5 && (await readConfig()).snapshotsEnabled) await takeSnapshot('before-close').catch(console.error);
+}
+
+const configQueue = TH.serialQueue();
+function applyConfig(patch) {
+  return configQueue(async () => {
+    const before = await readConfig();
+    const next = TH.sanitizeConfig({ ...before, ...(patch || {}) });
+    await writeConfig(next);
+    await syncAutoSleepAlarm();
+    if (before.textIndexEnabled !== next.textIndexEnabled || String(before.textExclude) !== String(next.textExclude)) await prunePages();
+    return { config: next };
+  });
+}
+
 async function closeTabs(tabIds) {
   const ids = (tabIds || []).filter((id) => id != null);
   if (ids.length === 0) return { closed: 0 };
-  await chrome.tabs.remove(ids);
-  return { closed: ids.length };
+  await snapshotBeforeClose(ids.length);
+  return { closed: (await removeTabs(ids)).length };
 }
 
 async function focusTab(tabId, windowId) {
@@ -394,6 +413,7 @@ async function sleepDuplicates(strategy, scopeTabIds) {
   }
 
   if (toClose.length === 0) return { closed: 0 };
+  await snapshotBeforeClose(toClose.length);
   await chrome.tabs.remove(toClose);
   return { closed: toClose.length };
 }
@@ -452,12 +472,15 @@ chrome.commands.onCommand.addListener(async (command) => {
       if (!tab || tab.active || tab.pinned || tab.audible || tab.discarded) continue;
       try { await chrome.tabs.discard(tab.id); } catch (e) {}
     }
+  } else if (command === 'open-library') {
+    await chrome.tabs.create({ url: chrome.runtime.getURL('library.html') });
   } else if (command === 'open-dashboard') {
     chrome.runtime.openOptionsPage();
   }
 });
 
-chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (sender.id !== chrome.runtime.id) return false;
   (async () => {
     const type = msg && msg.type;
     switch (type) {
@@ -479,18 +502,12 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         return await applyGroupRules(msg.tabIds || null);
       case 'measureHeap':
         return await measureHeapForTabs(msg.tabIds || []);
-      case 'setConfig': {
-        const cfg = await readConfig();
-        const next = { ...cfg, ...(msg.patch || {}) };
-        next.groupRules = TH.normalizeRules(next.groupRules);
-        next.dupeWhitelist = TH.normalizeWhitelist(next.dupeWhitelist);
-        await writeConfig(next);
-        await syncAutoSleepAlarm();
-        return { config: next };
-      }
+      case 'setConfig':
+        return await applyConfig(msg.patch);
       case 'runAutoSleep':
         return await runAutoSleep();
       default:
+        if (Object.hasOwn(FEATURES, type)) return await FEATURES[type](msg);
         return { error: 'unknown_message' };
     }
   })().then(sendResponse).catch((err) => {
@@ -498,3 +515,6 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   });
   return true;
 });
+
+// Loaded last: it uses the declarations above while it is being evaluated.
+importScripts('features.js');

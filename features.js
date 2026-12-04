@@ -1,0 +1,560 @@
+'use strict';
+
+// Background features: archive, search, snooze, snapshots, nudge, page text, bookmarks.
+// Loaded by background.js after shared.js, core.js and db.js; uses its readConfig and createGroup.
+const DB = self.THDB;
+const WEB_ORIGINS = ['http://*/*', 'https://*/*'];
+const MINUTE_ALARM = 'th-minute';
+const HOURLY_ALARM = 'th-hourly';
+const SNAPSHOT_KEEP = 30;
+const PAGE_KEEP = 3000;
+const PAGE_MAX_AGE = 90 * TH.DAY;
+
+const dataQueue = TH.serialQueue();
+const ageQueue = TH.serialQueue();
+let corpus = null;
+const dirty = () => { corpus = null; };
+const newId = (prefix) => prefix + '-' + crypto.randomUUID();
+const byKey = (rows) => Object.fromEntries(rows.map((r) => [r.key, r]));
+
+const has = (permissions, origins) => chrome.permissions.contains({ permissions, origins: origins || [] });
+
+async function sessionStart() {
+  const data = await chrome.storage.session.get('thSessionStart');
+  if (data.thSessionStart) return data.thSessionStart;
+  const now = Date.now();
+  await chrome.storage.session.set({ thSessionStart: now });
+  return now;
+}
+
+// ---------- ages ----------
+function refreshAges(activatedTabId) {
+  return ageQueue(async () => {
+    const [tabs, rows, start] = await Promise.all([chrome.tabs.query({}), DB.all('ages'), sessionStart()]);
+    const ages = byKey(rows);
+    const now = Date.now();
+    const next = {};
+    for (const tab of tabs) {
+      if (tab.incognito || !TH.isArchivable(TH.tabUrl(tab))) continue;
+      const key = TH.urlKey(TH.tabUrl(tab));
+      const rec = TH.updateAge(next[key] || ages[key], tab, now, start);
+      if (tab.id === activatedTabId) rec.lastUsed = now;
+      next[key] = rec;
+    }
+    await DB.putMany('ages', Object.values(next));
+    const expired = rows.filter((r) => !next[r.key] && now - r.lastUsed > 180 * TH.DAY).map((r) => r.key);
+    if (expired.length) await DB.delMany('ages', expired);
+    return { ...ages, ...next };
+  });
+}
+
+function markReviewed(tabId) {
+  return refreshAges().then(() => ageQueue(async () => {
+    const tab = await chrome.tabs.get(tabId);
+    const rec = await DB.get('ages', TH.urlKey(TH.tabUrl(tab)));
+    if (rec) await DB.put('ages', { ...rec, reviewedAt: Date.now() });
+    return { ok: true };
+  }));
+}
+
+// Per-tab extras merged into getState.
+async function tabExtras(tabs) {
+  const [ageRows, noteRows] = await Promise.all([DB.all('ages'), DB.all('notes')]);
+  const ages = byKey(ageRows);
+  const notes = byKey(noteRows);
+  const firstSeen = {};
+  const tabNotes = {};
+  for (const tab of tabs) {
+    const key = TH.urlKey(TH.tabUrl(tab));
+    if (ages[key]) firstSeen[String(tab.id)] = ages[key].firstSeen;
+    if (notes[key]) tabNotes[tab.id] = notes[key].note;
+  }
+  return { firstSeen, notes: tabNotes };
+}
+
+// ---------- closing safely ----------
+// Closing every tab would quit Chrome, so leave a blank one behind.
+async function removeTabs(ids) {
+  const all = await chrome.tabs.query({});
+  if (all.length > 0 && all.every((t) => ids.includes(t.id))) await chrome.tabs.create({});
+  const removed = [];
+  for (const id of ids) {
+    try {
+      await chrome.tabs.remove(id);
+      removed.push(id);
+    } catch (e) {
+      // Already gone or being dragged; its record is rolled back by the caller.
+    }
+  }
+  return removed;
+}
+
+async function selectedTabs(tabIds) {
+  const wanted = new Set(tabIds || []);
+  const tabs = await chrome.tabs.query({});
+  return tabs.filter((t) => wanted.has(t.id) && !t.incognito && TH.isArchivable(TH.tabUrl(t)));
+}
+
+// ---------- archive ----------
+function archiveTabs(tabIds, reason) {
+  return dataQueue(async () => {
+    const tabs = await selectedTabs(tabIds);
+    const batchId = newId('batch');
+    if (tabs.length === 0) return { archived: 0, skipped: (tabIds || []).length, batchId };
+    const ages = await refreshAges();
+    const [groups, notes, existing] = await Promise.all([
+      chrome.tabGroups.query({}).catch(() => []), DB.all('notes').then(byKey), DB.all('archive')]);
+    const entries = new Map();
+    for (const tab of tabs) {
+      const key = TH.urlKey(TH.tabUrl(tab));
+      entries.set(key, {
+        tabIds: (entries.get(key) ? entries.get(key).tabIds : []).concat(tab.id),
+        entry: TH.makeArchiveEntry(tab, {
+          id: newId('a'), batchId, reason, now: Date.now(), groups, record: ages[key], note: notes[key] && notes[key].note
+        })
+      });
+    }
+    // Save before closing, so a failure can never lose a page.
+    await DB.putMany('archive', Array.from(entries.values(), (e) => e.entry));
+    const removed = new Set(await removeTabs(tabs.map((t) => t.id)));
+    const failed = [];
+    const replaced = [];
+    for (const [key, e] of entries) {
+      if (!e.tabIds.some((id) => removed.has(id))) failed.push(e.entry.id);
+      else replaced.push(...existing.filter((x) => x.key === key && x.reason !== 'bookmark').map((x) => x.id));
+    }
+    await DB.delMany('archive', failed.concat(replaced));
+    dirty();
+    return { archived: removed.size, skipped: tabIds.length - removed.size, batchId };
+  });
+}
+
+async function joinGroup(tab, title, color) {
+  if (!title || tab.pinned) return;
+  const groups = await chrome.tabGroups.query({ windowId: tab.windowId });
+  const found = groups.find((g) => g.title === title);
+  if (found) await chrome.tabs.group({ tabIds: [tab.id], groupId: found.id });
+  else {
+    const groupId = await createGroup(tab.windowId, [tab.id], title);
+    if (color) await chrome.tabGroups.update(groupId, { color });
+  }
+}
+
+async function openTab(row, active) {
+  const windows = await chrome.windows.getAll({ windowTypes: ['normal'] });
+  if (windows.length === 0) {
+    const win = await chrome.windows.create({ url: row.url });
+    return win.tabs[0];
+  }
+  const home = windows.some((w) => w.id === row.windowId) ? { windowId: row.windowId } : {};
+  return chrome.tabs.create({ ...home, url: row.url, active: !!active, pinned: !!row.pinned });
+}
+
+async function restoreEntry(entry, active) {
+  if (entry.reason === 'bookmark' && entry.parentId && chrome.bookmarks) {
+    const bookmark = { title: entry.title, url: entry.url };
+    await chrome.bookmarks.create({ ...bookmark, parentId: entry.parentId })
+      .catch(() => chrome.bookmarks.create(bookmark));
+    return;
+  }
+  const tab = await openTab(entry, active);
+  await joinGroup(tab, entry.groupTitle, entry.groupColor).catch(() => {});
+}
+
+function restoreArchive(filter) {
+  return dataQueue(async () => {
+    const entries = (await DB.all('archive')).filter(filter);
+    const done = [];
+    for (const entry of entries) {
+      try {
+        await restoreEntry(entry, entries.length === 1);
+        done.push(entry.id);
+      } catch (e) {
+        // Keep the entry if Chrome refuses to reopen it.
+      }
+    }
+    await DB.delMany('archive', done);
+    dirty();
+    return { restored: done.length, failed: entries.length - done.length };
+  });
+}
+
+async function autoArchive(preview) {
+  const cfg = await readConfig();
+  if (!preview && !cfg.autoArchiveEnabled) return { archived: 0 };
+  const ages = await refreshAges();
+  const picked = TH.autoArchiveCandidates(await chrome.tabs.query({ windowType: 'normal' }), {
+    ages, now: Date.now(), sessionStart: await sessionStart(), days: cfg.autoArchiveDays, exclude: cfg.archiveExclude
+  });
+  if (preview) return { tabs: picked.map((t) => ({ id: t.id, title: t.title, url: t.url })) };
+  if (picked.length === 0) return { archived: 0 };
+  return archiveTabs(picked.map((t) => t.id), 'auto');
+}
+
+async function triage() {
+  const ages = await refreshAges();
+  return { tabs: TH.triageQueue(await chrome.tabs.query({ windowType: 'normal' }), { ages, now: Date.now(), sessionStart: await sessionStart() }) };
+}
+
+// ---------- notes ----------
+function setNote(url, note) {
+  return dataQueue(async () => {
+    if (!TH.isArchivable(url)) return { error: 'Notes need a web or file page.' };
+    const key = TH.urlKey(url);
+    const text = String(note || '').trim().slice(0, 2000);
+    if (text) await DB.put('notes', { key, url, note: text });
+    else await DB.delMany('notes', [key]);
+    const archived = (await DB.all('archive')).filter((e) => e.key === key);
+    await DB.putMany('archive', archived.map((e) => ({ ...e, note: text })));
+    dirty();
+    return { ok: true };
+  });
+}
+
+// ---------- snooze ----------
+function snoozeTabs(tabIds, wakeAt) {
+  return dataQueue(async () => {
+    if (!(wakeAt > Date.now())) return { error: 'Pick a time in the future.' };
+    const tabs = await selectedTabs(tabIds);
+    const notes = byKey(await DB.all('notes'));
+    const rows = tabs.map((t) => {
+      const key = TH.urlKey(t.url);
+      return { id: newId('s'), tabId: t.id, key, url: t.url, title: t.title || t.url, wakeAt, note: notes[key] ? notes[key].note : '' };
+    });
+    await DB.putMany('snoozed', rows);
+    const removed = new Set(await removeTabs(rows.map((r) => r.tabId)));
+    await DB.delMany('snoozed', rows.filter((r) => !removed.has(r.tabId)).map((r) => r.id));
+    dirty();
+    return { snoozed: removed.size };
+  });
+}
+
+function wakeSnoozed(filter) {
+  return dataQueue(async () => {
+    const due = (await DB.all('snoozed')).filter(filter);
+    const done = [];
+    for (const row of due) {
+      try {
+        await openTab(row, false);
+        done.push(row.id);
+      } catch (e) {
+        // Retried on the next minute.
+      }
+    }
+    if (done.length) {
+      await DB.delMany('snoozed', done);
+      dirty();
+    }
+    return { woken: done.length };
+  });
+}
+
+// ---------- snapshots ----------
+function takeSnapshot(reason) {
+  return dataQueue(async () => {
+    const [tabs, groups, rows] = await Promise.all([chrome.tabs.query({}), chrome.tabGroups.query({}).catch(() => []), DB.all('snapshots')]);
+    const snap = TH.buildSnapshot(tabs, groups, { id: newId('snap'), now: Date.now(), reason });
+    if (snap.count === 0) return { saved: false };
+    rows.sort((a, b) => b.at - a.at);
+    if (reason === 'daily' && rows[0] && TH.snapshotSignature(rows[0]) === TH.snapshotSignature(snap)) return { saved: false };
+    await DB.put('snapshots', snap);
+    await DB.delMany('snapshots', rows.slice(SNAPSHOT_KEEP - 1).map((r) => r.id));
+    return { saved: true, id: snap.id };
+  });
+}
+
+async function dailySnapshot() {
+  if (!(await readConfig()).snapshotsEnabled) return;
+  const latest = (await DB.all('snapshots')).filter((s) => s.reason === 'daily').sort((a, b) => b.at - a.at)[0];
+  if (!latest || Date.now() - latest.at >= TH.DAY) await takeSnapshot('daily');
+}
+
+async function restoreSnapshot(id) {
+  const snap = await DB.get('snapshots', id);
+  if (!snap) return { error: 'Snapshot not found.' };
+  let opened = 0;
+  for (const saved of snap.windows) {
+    let windowId = null;
+    for (const row of saved.tabs) {
+      try {
+        let tab;
+        if (windowId == null) {
+          const win = await chrome.windows.create({ url: row.url });
+          windowId = win.id;
+          tab = win.tabs[0];
+          if (row.pinned) tab = await chrome.tabs.update(tab.id, { pinned: true });
+        } else {
+          tab = await chrome.tabs.create({ windowId, url: row.url, active: false, pinned: row.pinned });
+        }
+        opened += 1;
+        await joinGroup({ ...tab, windowId }, row.groupTitle, row.groupColor);
+      } catch (e) {
+        // One refused URL should not stop the rest.
+      }
+    }
+  }
+  return { opened };
+}
+
+// ---------- "already open" nudge ----------
+async function duplicateOf(tab) {
+  const cfg = await readConfig();
+  const url = TH.tabUrl(tab);
+  if (!cfg.nudgeEnabled || !TH.isArchivable(url) || TH.isDomainWhitelisted(TH.getDomain(url), cfg.dupeWhitelist)) return null;
+  const opts = { stripHash: cfg.stripHashForDuplicates, stripTracking: cfg.stripTrackingForDuplicates };
+  const key = TH.canonicalizeUrl(url, opts);
+  const tabs = await chrome.tabs.query({});
+  return tabs.find((t) => t.id !== tab.id && t.incognito === tab.incognito && TH.canonicalizeUrl(TH.tabUrl(t), opts) === key) || null;
+}
+
+const badgeQueue = TH.serialQueue();
+function updateBadges(changedTabId) {
+  return badgeQueue(async () => {
+    const data = await chrome.storage.session.get('thBadged');
+    const badged = new Set(data.thBadged || []);
+    const check = new Set(badged);
+    if (changedTabId != null) check.add(changedTabId);
+    for (const id of check) {
+      const tab = await chrome.tabs.get(id).catch(() => null);
+      const other = tab && await duplicateOf(tab);
+      if (tab) await chrome.action.setBadgeText({ tabId: id, text: other ? 'dup' : '' });
+      if (other) badged.add(id);
+      else badged.delete(id);
+    }
+    await chrome.storage.session.set({ thBadged: Array.from(badged) });
+  });
+}
+
+async function nudgeFor(tabId) {
+  const tab = await chrome.tabs.get(tabId);
+  const other = await duplicateOf(tab);
+  return { other: other && { id: other.id, windowId: other.windowId, title: other.title } };
+}
+
+async function jumpToDuplicate(tabId) {
+  const { other } = await nudgeFor(tabId);
+  if (!other) return { ok: false };
+  await focusTab(other.id, other.windowId);
+  await removeTabs([tabId]);
+  return { ok: true };
+}
+
+// ---------- page text (opt-in) ----------
+async function indexTab(tabId) {
+  const cfg = await readConfig();
+  if (!cfg.textIndexEnabled || !(await has(['scripting'], WEB_ORIGINS))) return false;
+  const tab = await chrome.tabs.get(tabId);
+  const url = TH.tabUrl(tab);
+  if (tab.incognito || tab.discarded || !/^https?:/.test(url) || TH.isDomainWhitelisted(TH.getDomain(url), cfg.textExclude)) return false;
+  const [frame] = await chrome.scripting.executeScript({
+    target: { tabId },
+    func: (limit) => ((document.body && document.body.innerText) || '').slice(0, limit),
+    args: [TH.TEXT_LIMIT]
+  });
+  if (!frame || !frame.result) return false;
+  await dataQueue(async () => {
+    // The switch may have been turned off while the page was being read.
+    if (!(await readConfig()).textIndexEnabled) return;
+    await DB.put('pages', { key: TH.urlKey(url), url, title: tab.title || url, text: frame.result, at: Date.now() });
+    dirty();
+  });
+  return true;
+}
+
+async function indexAllTabs() {
+  let indexed = 0;
+  for (const tab of await chrome.tabs.query({})) {
+    if (await indexTab(tab.id).catch(() => false)) indexed += 1;
+  }
+  return { indexed };
+}
+
+function prunePages() {
+  return dataQueue(async () => {
+    const [pages, archive, tabs, cfg] = await Promise.all([DB.all('pages'), DB.all('archive'), chrome.tabs.query({}), readConfig()]);
+    if (!cfg.textIndexEnabled) return DB.clear('pages').then(dirty);
+    const kept = new Set(archive.map((e) => e.key).concat(tabs.map((t) => TH.urlKey(TH.tabUrl(t)))));
+    pages.sort((a, b) => b.at - a.at);
+    const gone = pages.filter((p, i) => i >= PAGE_KEEP || TH.isDomainWhitelisted(TH.getDomain(p.url), cfg.textExclude) ||
+      (!kept.has(p.key) && Date.now() - p.at > PAGE_MAX_AGE)).map((p) => p.key);
+    if (gone.length) await DB.delMany('pages', gone);
+    dirty();
+  });
+}
+
+// ---------- unified search ----------
+async function storedCorpus() {
+  if (!corpus) {
+    const [archive, snoozed, notes, pages] = await Promise.all(['archive', 'snoozed', 'notes', 'pages'].map((s) => DB.all(s)));
+    corpus = { archive, snoozed, notes: byKey(notes), pages: byKey(pages) };
+  }
+  return corpus;
+}
+
+async function search(query, limit) {
+  const q = String(query || '').trim();
+  if (!q) return { results: [] };
+  const data = await storedCorpus();
+  const extra = (key) => ({ note: data.notes[key] && data.notes[key].note, text: data.pages[key] && data.pages[key].text });
+  const own = chrome.runtime.getURL('');
+  const items = (await chrome.tabs.query({})).filter((t) => !TH.tabUrl(t).startsWith(own)).map((t) => ({
+    source: 'open', url: TH.tabUrl(t), title: t.title, tabId: t.id, windowId: t.windowId, at: t.lastAccessed, ...extra(TH.urlKey(TH.tabUrl(t)))
+  }));
+  for (const e of data.archive) items.push({ source: 'archive', url: e.url, title: e.title, id: e.id, at: e.archivedAt, ...extra(e.key), note: e.note });
+  for (const s of data.snoozed) items.push({ source: 'snoozed', url: s.url, title: s.title, id: s.id, at: s.wakeAt, note: s.note });
+  const first = q.split(/\s+/)[0];
+  if (chrome.history && await has(['history'])) {
+    for (const h of await chrome.history.search({ text: first, startTime: 0, maxResults: 200 })) {
+      if (h.url.startsWith(own)) continue;
+      items.push({ source: 'history', url: h.url, title: h.title, at: h.lastVisitTime });
+    }
+  }
+  if (chrome.bookmarks && await has(['bookmarks'])) {
+    for (const b of await chrome.bookmarks.search(first)) {
+      if (b.url) items.push({ source: 'bookmark', url: b.url, title: b.title, at: b.dateAdded });
+    }
+  }
+  return { results: TH.searchItems(q, items, limit) };
+}
+
+async function openResult(result, disposition) {
+  if (result.source === 'open' && result.tabId) return focusTab(result.tabId, result.windowId);
+  if (result.source === 'archive' && result.id) return restoreArchive((e) => e.id === result.id);
+  if (result.source === 'snoozed' && result.id) return wakeSnoozed((s) => s.id === result.id);
+  if (!TH.isArchivable(result.url)) return { error: 'Cannot open that address.' };
+  if (disposition === 'currentTab') await chrome.tabs.update({ url: result.url });
+  else await chrome.tabs.create({ url: result.url, active: disposition !== 'newBackgroundTab' });
+  return { ok: true };
+}
+
+chrome.omnibox.setDefaultSuggestion({ description: 'Search open tabs, archive, history and bookmarks' });
+chrome.omnibox.onInputChanged.addListener((text, suggest) => {
+  search(text, 20).then((r) => suggest(TH.omniboxSuggestions(r.results))).catch(() => {});
+});
+chrome.omnibox.onInputEntered.addListener((text, disposition) => {
+  (async () => {
+    if (!TH.isArchivable(text)) {
+      await chrome.tabs.create({ url: chrome.runtime.getURL('library.html?q=' + encodeURIComponent(text)) });
+      return;
+    }
+    const open = (await chrome.tabs.query({})).find((t) => TH.urlKey(TH.tabUrl(t)) === TH.urlKey(text));
+    if (open) await focusTab(open.id, open.windowId);
+    else await openResult({ source: 'link', url: text }, disposition);
+  })().catch(() => {});
+});
+
+// ---------- bookmarks (opt-in) ----------
+async function bookmarkReport(years) {
+  if (!chrome.bookmarks || !(await has(['bookmarks']))) return { error: 'Bookmark access is not granted.' };
+  return TH.analyzeBookmarks(await chrome.bookmarks.getTree(), { now: Date.now(), years: Math.max(1, Number(years) || 3) });
+}
+
+function archiveBookmarks(bookmarkIds) {
+  return dataQueue(async () => {
+    if (!chrome.bookmarks || !(await has(['bookmarks']))) return { error: 'Bookmark access is not granted.' };
+    const batchId = newId('batch');
+    let archived = 0;
+    for (const id of bookmarkIds || []) {
+      let entryId = null;
+      try {
+        const [b] = await chrome.bookmarks.get(id);
+        if (!b || !b.url || b.unmodifiable) continue;
+        entryId = newId('a');
+        await DB.put('archive', {
+          id: entryId, key: TH.urlKey(b.url), url: b.url, title: b.title || b.url, parentId: b.parentId,
+          firstSeen: b.dateAdded || 0, lastUsed: 0, archivedAt: Date.now(), reason: 'bookmark', batchId, note: ''
+        });
+        await chrome.bookmarks.remove(id);
+        archived += 1;
+      } catch (e) {
+        if (entryId) await DB.delMany('archive', [entryId]);
+      }
+    }
+    dirty();
+    return { archived, batchId };
+  });
+}
+
+// ---------- backup ----------
+async function exportData() {
+  const [config, archive, notes, snoozed] = await Promise.all([readConfig(), DB.all('archive'), DB.all('notes'), DB.all('snoozed')]);
+  return TH.buildBackup({ config, archive, notes, snoozed }, Date.now());
+}
+
+async function importData(text) {
+  const data = TH.parseBackup(text);
+  // Debugger use and page indexing are consents; an imported file cannot give them.
+  if (data.config) {
+    const current = await readConfig();
+    await applyConfig({ ...data.config, heapEnabled: current.heapEnabled, textIndexEnabled: current.textIndexEnabled,
+      autoArchiveEnabled: current.autoArchiveEnabled });
+  }
+  await dataQueue(async () => {
+    await DB.putMany('archive', data.archive);
+    await DB.putMany('notes', data.notes);
+    await DB.putMany('snoozed', data.snoozed);
+    dirty();
+  });
+  return { archive: data.archive.length, notes: data.notes.length, snoozed: data.snoozed.length };
+}
+
+const FEATURES = {
+  archiveTabs: (m) => archiveTabs(m.tabIds || [], m.reason === 'triage' ? 'triage' : 'manual'),
+  restoreArchive: (m) => restoreArchive((e) => (m.ids || []).includes(e.id)),
+  undoBatch: (m) => restoreArchive((e) => e.batchId === m.batchId),
+  deleteArchive: (m) => dataQueue(() => DB.delMany('archive', m.ids || []).then(() => { dirty(); return { ok: true }; })),
+  autoArchivePreview: () => autoArchive(true),
+  runAutoArchive: () => autoArchive(false),
+  triage: () => triage(),
+  keepTab: (m) => markReviewed(m.tabId),
+  setNote: (m) => setNote(m.url, m.note),
+  snoozeTabs: (m) => snoozeTabs(m.tabIds || [], m.wakeAt),
+  wakeSnoozed: (m) => wakeSnoozed((s) => (m.ids || []).includes(s.id)),
+  takeSnapshot: () => takeSnapshot('manual'),
+  restoreSnapshot: (m) => restoreSnapshot(m.id),
+  deleteSnapshots: (m) => DB.delMany('snapshots', m.ids || []).then(() => ({ ok: true })),
+  nudge: (m) => nudgeFor(m.tabId),
+  jumpToDuplicate: (m) => jumpToDuplicate(m.tabId),
+  indexAllTabs: () => indexAllTabs(),
+  clearPageText: () => dataQueue(() => DB.clear('pages').then(() => { dirty(); return { ok: true }; })),
+  search: (m) => search(m.query, m.limit),
+  openResult: (m) => openResult(m.result || {}, m.disposition),
+  bookmarkReport: (m) => bookmarkReport(m.years),
+  archiveBookmarks: (m) => archiveBookmarks(m.ids || []),
+  exportData: () => exportData(),
+  importData: (m) => importData(m.text)
+};
+
+// ---------- scheduling and events ----------
+async function ensureAlarms() {
+  if (!(await chrome.alarms.get(MINUTE_ALARM))) await chrome.alarms.create(MINUTE_ALARM, { periodInMinutes: 1 });
+  if (!(await chrome.alarms.get(HOURLY_ALARM))) await chrome.alarms.create(HOURLY_ALARM, { delayInMinutes: 5, periodInMinutes: 60 });
+}
+
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name === MINUTE_ALARM) wakeSnoozed((s) => s.wakeAt <= Date.now()).catch(console.error);
+  if (alarm.name === HOURLY_ALARM) {
+    (async () => {
+      await dailySnapshot();
+      await autoArchive(false);
+      await prunePages();
+    })().catch(console.error);
+  }
+});
+
+chrome.tabs.onActivated.addListener((info) => { refreshAges(info.tabId).catch(() => {}); });
+chrome.tabs.onUpdated.addListener((tabId, change) => {
+  if (change.url) updateBadges(tabId).catch(() => {});
+  if (change.status === 'complete') {
+    refreshAges().catch(() => {});
+    updateBadges(tabId).catch(() => {});
+    indexTab(tabId).catch(() => {});
+  }
+});
+chrome.tabs.onRemoved.addListener(() => { updateBadges().catch(() => {}); });
+chrome.runtime.onInstalled.addListener(() => {
+  chrome.action.setBadgeBackgroundColor({ color: '#A06A2C' });
+  refreshAges().then(dailySnapshot).catch(console.error);
+});
+chrome.runtime.onStartup.addListener(() => { refreshAges().catch(console.error); });
+sessionStart().then(ensureAlarms).catch(console.error);

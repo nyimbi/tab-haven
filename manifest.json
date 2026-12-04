@@ -1,20 +1,27 @@
 {
   "manifest_version": 3,
   "name": "Tab Haven",
-  "version": "0.2.0",
-  "description": "Search, group, sort, sleep, and dedupe hundreds of tabs.",
+  "version": "0.3.0",
+  "description": "Search, group, sleep, archive and dedupe hundreds of tabs.",
   "permissions": [
     "tabs",
     "tabGroups",
     "storage",
-    "alarms"
+    "unlimitedStorage",
+    "alarms",
+    "sidePanel"
   ],
   "background": {
     "service_worker": "background.js"
   },
   "action": {
     "default_popup": "popup.html",
-    "default_title": "Tab Haven"
+    "default_title": "Tab Haven",
+    "default_icon": {
+      "16": "icons/16.png",
+      "48": "icons/48.png",
+      "128": "icons/128.png"
+    }
   },
   "options_ui": {
     "page": "dashboard.html",
@@ -22,16 +29,46 @@
   },
   "commands": {
     "_execute_action": {
-      "suggested_key": { "default": "Alt+Shift+T" },
+      "suggested_key": {
+        "default": "Alt+Shift+T"
+      },
       "description": "Open Tab Haven popup"
     },
     "discard-selected-tab": {
-      "suggested_key": { "default": "Alt+Shift+S" },
+      "suggested_key": {
+        "default": "Alt+Shift+S"
+      },
       "description": "Sleep inactive tabs in the current window"
     },
     "open-dashboard": {
-      "suggested_key": { "default": "Alt+Shift+D" },
+      "suggested_key": {
+        "default": "Alt+Shift+D"
+      },
       "description": "Open the Tab Haven dashboard"
+    },
+    "open-library": {
+      "description": "Open the Tab Haven library"
     }
+  },
+  "minimum_chrome_version": "121",
+  "optional_permissions": [
+    "history",
+    "bookmarks",
+    "scripting"
+  ],
+  "optional_host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ],
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  },
+  "omnibox": {
+    "keyword": "th"
+  },
+  "icons": {
+    "16": "icons/16.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
   }
 }

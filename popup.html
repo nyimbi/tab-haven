@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Tab Haven</title>
   <link rel="stylesheet" href="popup.css">
+  <link rel="stylesheet" href="library.css">
 </head>
 <body>
   <div class="popup">
@@ -16,12 +17,23 @@
       <button id="open-dashboard" class="btn btn-primary" title="Open full dashboard">Dashboard</button>
     </header>
 
-    <input id="q" class="search" type="search" placeholder="Search tabs by title or URL…" autocomplete="off" spellcheck="false">
+    <div class="nudge" id="nudge" hidden>
+      <span id="nudge-text"></span>
+      <button id="nudge-jump" class="btn">Jump and close this one</button>
+    </div>
+
+    <input id="q" class="search" type="search" placeholder="Search tabs, archive, history…" autocomplete="off" spellcheck="false">
 
     <div class="quick">
       <button id="sleep-inactive" class="btn">Sleep inactive</button>
       <button id="group-domain" class="btn">Group by domain</button>
       <button id="close-dupes" class="btn btn-danger">Close duplicates</button>
+    </div>
+
+    <div class="quick">
+      <button id="archive-tab" class="btn">Archive this tab</button>
+      <button id="side-panel" class="btn">Side panel</button>
+      <button id="library" class="btn">Library</button>
     </div>
 
     <div id="results" class="results" aria-label="Matching tabs"></div>
@@ -31,6 +43,8 @@
     </footer>
   </div>
   <script src="shared.js"></script>
+  <script src="core.js"></script>
+  <script src="ui.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>
