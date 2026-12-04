@@ -1,4 +1,6 @@
 /* Library, side panel, and the shared additions to dashboard and popup. */
+/* Button and row styles set display, which would otherwise override the attribute. */
+[hidden] { display: none !important; }
 .note-text { display: block; font-size: 12px; color: #A06A2C; overflow-wrap: anywhere; }
 .toast { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 10px 16px; margin-bottom: 14px; border-radius: 8px; background: #E7F1EE; border: 1px solid #C6DDD6; }
 .toast[hidden], .nudge[hidden] { display: none; }
@@ -24,3 +26,8 @@ body.side { margin: 0; padding: 10px; font-size: 13px; }
 .rows .item-text a { font-weight: 600; color: inherit; }
 .rows small { display: block; color: #6B7C75; overflow-wrap: anywhere; }
 .triage-card { padding: 18px; border: 1px solid #E2E7E4; border-radius: 14px; margin-top: 10px; overflow-wrap: anywhere; }
+.folder { margin: 4px 0; }
+.folder > div { margin-left: 16px; }
+.folder summary { cursor: pointer; }
+.lib .table-title { margin: 14px 0 4px; }
+#org[hidden] { display: none; }

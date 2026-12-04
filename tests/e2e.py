@@ -319,6 +319,74 @@ async def check_text_snapshots_bookmarks_backup(b: Browser, base: str) -> None:
 	await library.close()
 
 
+async def check_mirror_and_organizer(b: Browser, base: str) -> None:
+	tree = 'async () => await chrome.bookmarks.getTree()'
+	shape = '''async () => { const walk = (n) => n.url ? n.title : [n.title, (n.children || []).map(walk)];
+		return JSON.stringify(walk((await chrome.bookmarks.getTree())[0])) }'''
+	copies = 'async u => (await chrome.bookmarks.search({url: u})).length'
+	one = await b.open(base + '?mirror1')
+	await b.send({'type': 'archiveTabs', 'tabIds': [one]})
+	assert await b.home.evaluate(copies, base + '?mirror1') == 0, 'mirrored while off'
+	library = await b.page('library.html#bookmarks')
+	await library.check('#mirror-enabled')
+	await library.wait_for_selector('#mirror-status:text("On.")')
+	assert await b.home.evaluate(copies, base + '?mirror1') == 1, 'backfill'
+	two = await b.open(base + '?mirror2')
+	done = await b.send({'type': 'archiveTabs', 'tabIds': [two]})
+	assert await b.home.evaluate(copies, base + '?mirror2') == 1, 'new archive not mirrored'
+	await b.send({'type': 'undoBatch', 'batchId': done['batchId']})
+	assert await b.home.evaluate(copies, base + '?mirror2') == 0, 'copy kept after restore'
+
+	await b.home.evaluate('''async u => {
+		const bar = (await chrome.bookmarks.getTree())[0].children[0].id;
+		const folder = async (parentId, title) => (await chrome.bookmarks.create({parentId, title})).id;
+		const a = await folder(bar, 'Recipes'), c = await folder(bar, 'recipes');
+		for (const [p, t] of [[a, 'r1'], [a, 'r2'], [c, 'r3'], [c, 'r4'], [c, 'r5'], [bar, 'loose zebu one'], [bar, 'keep me'], [bar, 'loose zebu two']])
+			await chrome.bookmarks.create({parentId: p, title: t, url: u + t.replaceAll(' ', '-')});
+		await folder(await folder(bar, 'Hollow'), 'Inner');
+	}''', base + '?org=')
+	await b.send({'type': 'setConfig', 'patch': {'groupRules': [{'match': 'title_contains', 'pattern': 'zebu', 'groupName': 'Animals'}]}})
+	await library.reload()
+	await library.wait_for_selector('#bm-tree details')
+
+	for button, check in (('#org-file', 'Animals'), ('#org-empty', 'Hollow'), ('#org-merge', 'ecipes')):
+		before = await b.home.evaluate(shape)
+		await library.click(button)
+		await library.wait_for_selector('#org-list li')
+		assert check in await library.inner_text('#org-list'), button
+		assert await b.home.evaluate(shape) == before, 'preview changed bookmarks'
+		await library.click('#org-apply')
+		await library.wait_for_selector('#org-status:text("Done")')
+		after = await b.home.evaluate(shape)
+		assert after != before, button
+		if button == '#org-file':
+			assert '["Animals",["loose zebu one","loose zebu two"]]' in after, after
+		if button == '#org-empty':
+			assert 'Hollow' not in after and 'Tab Haven' in after, after
+		if button == '#org-merge':
+			assert after.lower().count('"recipes"') == 1 and all(f'"r{n}"' in after for n in range(1, 6)), after
+		await library.click('#org-undo')
+		await library.wait_for_selector('#org-status:text("Undone")')
+		assert await b.home.evaluate(shape) == before, f'undo not exact for {button}: {await b.home.evaluate(shape)} != {before}'
+	assert not await library.is_visible('#bm-grant') and not await library.is_visible('#bm-stop'), 'hidden buttons shown'
+	copied = len(await b.home.evaluate('async () => await chrome.bookmarks.search({})'))
+	await b.send({'type': 'importData', 'text': json.dumps(await b.send({'type': 'exportData'}))})
+	assert (await b.send({'type': 'mirrorBackfill'}))['added'] == 0, 'import forgot mirrored entries'
+	assert len(await b.home.evaluate('async () => await chrome.bookmarks.search({})')) == copied
+	await library.fill('#bm-filter', 'zebu')
+	assert await library.locator('#bm-tree li').count() == 2
+	await library.fill('#bm-filter', '')
+	await library.locator('#bm-tree summary', has_text='Bookmarks').first.click()
+	await library.wait_for_selector('#bm-tree details[open] li, #bm-tree details[open] details')
+	if os.environ.get('SHOTS'):
+		await library.set_viewport_size({'width': 1000, 'height': 900})
+		await library.click('#org-file')
+		await library.wait_for_selector('#org-list li')
+		await library.screenshot(path=f"{os.environ['SHOTS']}/organizer.png", full_page=True)
+	await b.send({'type': 'setConfig', 'patch': {'bookmarkMirror': False, 'groupRules': []}})
+	await library.close()
+
+
 async def check_pages(b: Browser, base: str) -> None:
 	for name in ('popup.html', 'sidepanel.html', 'library.html', 'library.html?q=story#search'):
 		page = await b.page(name)
@@ -367,7 +435,7 @@ async def main() -> None:
 					checks = [functools.partial(check_groups_and_memory, memory=memory)]
 					if not memory:
 						checks += [check_archive, check_auto_archive_and_triage, check_notes_snooze_nudge_search,
-							check_text_snapshots_bookmarks_backup, check_pages]
+							check_text_snapshots_bookmarks_backup, check_mirror_and_organizer, check_pages]
 					for check in checks:
 						await check(b, base)
 						print('ok', getattr(check, '__name__', 'groups_and_memory'), 'memory' if memory else '')

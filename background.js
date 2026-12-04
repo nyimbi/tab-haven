@@ -517,4 +517,4 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 });
 
 // Loaded last: it uses the declarations above while it is being evaluated.
-importScripts('features.js');
+importScripts('features.js', 'organizer.js');

@@ -259,20 +259,21 @@
   }
 
   // ---------- bookmarks ----------
-  function flattenBookmarks(nodes, path, out) {
+  function flattenBookmarks(nodes, path, out, skip) {
     for (const n of nodes || []) {
+      if (skip && skip.has(n.id)) continue;
       if (n.url) {
         out.push({ id: n.id, parentId: n.parentId, index: n.index, url: n.url, title: n.title || n.url,
           dateAdded: n.dateAdded || 0, folder: path.join(' / '), managed: !!n.unmodifiable });
       } else {
-        flattenBookmarks(n.children, n.title ? path.concat(n.title) : path, out);
+        flattenBookmarks(n.children, n.title ? path.concat(n.title) : path, out, skip);
       }
     }
     return out;
   }
 
   function analyzeBookmarks(tree, opts) {
-    const all = flattenBookmarks(tree, [], []).filter((b) => !b.managed && isArchivable(b.url));
+    const all = flattenBookmarks(tree, [], [], new Set(opts.skip || [])).filter((b) => !b.managed && isArchivable(b.url));
     const byKey = new Map();
     for (const b of all) {
       const key = urlKey(b.url);
@@ -287,6 +288,74 @@
     const cutoff = opts.now - opts.years * 365 * DAY;
     const old = all.filter((b) => b.dateAdded && b.dateAdded < cutoff).sort((a, b) => a.dateAdded - b.dateAdded);
     return { all, duplicates, old };
+  }
+
+  // ---------- bookmark organizer ----------
+  // Chrome's root node and its direct children (bar, other, mobile) are never changed.
+  function listFolders(tree, skip) {
+    const out = [];
+    const skipped = new Set(skip || []);
+    const walk = (node, path, depth) => {
+      if (node.url || skipped.has(node.id)) return;
+      const here = node.title ? path.concat(node.title) : path;
+      if (depth > 0) {
+        out.push({ id: node.id, parentId: node.parentId, title: node.title || '', path: here.join(' / '),
+          fixed: depth < 2 || !!node.unmodifiable, node });
+      }
+      for (const child of node.children || []) walk(child, here, depth + 1);
+    };
+    for (const root of tree || []) walk(root, [], 0);
+    return out;
+  }
+
+  const holdsNothing = (node) => !node.url && !node.unmodifiable && (node.children || []).every(holdsNothing);
+
+  function otherBookmarks(tree) {
+    const tops = ((tree && tree[0] && tree[0].children) || []).filter((n) => !n.url && !n.unmodifiable);
+    return tops.find((n) => n.folderType === 'other') || tops.find((n) => n.id === '2') || tops[tops.length - 1] || null;
+  }
+
+  // Only the topmost folder of each empty branch is listed. A skipped folder counts as content.
+  function emptyFolders(tree, skip) {
+    const skipped = new Set(skip || []);
+    const empty = (n) => !skipped.has(n.id) && !n.url && !n.unmodifiable && (n.children || []).every(empty);
+    const all = listFolders(tree, skip);
+    const ids = new Set(all.filter((f) => !f.fixed && empty(f.node)).map((f) => f.id));
+    return all.filter((f) => ids.has(f.id) && !ids.has(f.parentId)).map(({ node, ...f }) => f);
+  }
+
+  // Sibling folders with the same name. The fullest one is kept.
+  function duplicateFolders(tree, skip) {
+    const sets = new Map();
+    for (const f of listFolders(tree, skip)) {
+      if (f.fixed || !f.title.trim()) continue;
+      const key = JSON.stringify([f.parentId, f.title.trim().toLowerCase()]);
+      if (!sets.has(key)) sets.set(key, []);
+      sets.get(key).push(f);
+    }
+    const size = (f) => (f.node.children || []).length;
+    return Array.from(sets.values()).filter((s) => s.length > 1).map((s) => {
+      const [keep, ...others] = s.slice().sort((a, b) => size(b) - size(a));
+      return { id: keep.id, title: keep.title, path: keep.path, others: others.map((o) => o.id), items: others.reduce((n, o) => n + size(o), 0) };
+    });
+  }
+
+  // Which bookmarks the group rules would move, into folders under "Other bookmarks".
+  function planFiling(tree, rules, skip) {
+    const active = TH.normalizeRules(rules).filter((r) => r.enabled);
+    const parent = otherBookmarks(tree);
+    if (!parent || active.length === 0) return [];
+    const moves = [];
+    for (const b of flattenBookmarks(tree, [], [], new Set(skip || []))) {
+      if (b.managed || !isArchivable(b.url)) continue;
+      const rule = TH.matchingRuleForTab(b, active);
+      if (!rule) continue;
+      const folder = String(TH.ruleGroupName(b, rule)).slice(0, 40);
+      const current = b.folder.split(' / ').pop() || '';
+      if (current.toLowerCase() === folder.toLowerCase()) continue;
+      moves.push({ id: b.id, title: b.title, url: b.url, from: b.folder, folder });
+    }
+    return moves;
   }
 
   // ---------- link checking ----------
@@ -310,6 +379,7 @@
     DAY, TEXT_LIMIT, isArchivable, urlKey, tabUrl, serialQueue, sanitizeConfig,
     effectiveLastUsed, updateAge, autoArchiveCandidates, triageQueue, makeArchiveEntry,
     searchItems, xmlEscape, omniboxSuggestions, snoozeTime, buildSnapshot, snapshotSignature,
-    exportMarkdown, exportJson, buildBackup, parseBackup, analyzeBookmarks, isPublicHttpUrl, classifyLink
+    exportMarkdown, exportJson, buildBackup, parseBackup, analyzeBookmarks, flattenBookmarks, listFolders, holdsNothing, otherBookmarks, emptyFolders,
+    duplicateFolders, planFiling, isPublicHttpUrl, classifyLink
   });
 })(typeof globalThis !== 'undefined' ? globalThis : this);

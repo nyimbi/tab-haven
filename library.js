@@ -57,7 +57,8 @@
     $(id).addEventListener('click', async () => {
       await chrome.permissions.request({ permissions: [name] });
       await syncGrants();
-      runSearch();
+      if (view === 'bookmarks') await window.BookmarkUI.load();
+      else runSearch();
     });
   }
 
@@ -321,7 +322,7 @@
   });
 
   // ---------- navigation ----------
-  const LOADERS = { search: runSearch, archive: loadArchive, triage: loadTriage, snoozed: loadSnoozed, snapshots: loadSnapshots, bookmarks: async () => {}, settings: loadSettings };
+  const LOADERS = { search: runSearch, archive: loadArchive, triage: loadTriage, snoozed: loadSnoozed, snapshots: loadSnapshots, bookmarks: () => window.BookmarkUI.load(), settings: loadSettings };
   function show(name) {
     view = Object.hasOwn(LOADERS, name) ? name : 'search';
     document.querySelectorAll('[data-view]').forEach((s) => { s.hidden = s.dataset.view !== view; });

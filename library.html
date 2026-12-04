@@ -76,6 +76,14 @@
     </section>
 
     <section class="panel" data-view="bookmarks" hidden>
+      <h2 class="table-title">Mirror the archive</h2>
+      <div class="inline-form">
+        <label class="check-label"><input type="checkbox" id="mirror-enabled"> Copy archived tabs into a "Tab Haven" bookmark folder</label>
+        <span class="muted" id="mirror-status" role="status"></span>
+      </div>
+      <p class="muted">Copies sync wherever your Chrome bookmarks sync, and stay if you remove the extension. Restoring or deleting an archived tab removes its copy. Notes are not copied.</p>
+
+      <h2 class="table-title">Clean up</h2>
       <div class="inline-form">
         <button id="bm-grant" class="btn btn-small">Allow bookmark access</button>
         <label class="check-label">Old means older than <input id="bm-years" class="num-input" type="number" min="1" max="30" value="3"> years</label>
@@ -91,6 +99,23 @@
         <span class="muted" id="bm-status" role="status"></span>
       </div>
       <ul id="bm-list" class="rows"></ul>
+
+      <div id="org" hidden>
+        <h2 class="table-title">Organize</h2>
+        <div class="inline-form">
+          <button id="org-file" class="btn btn-small">File by group rules</button>
+          <button id="org-empty" class="btn btn-small">Find empty folders</button>
+          <button id="org-merge" class="btn btn-small">Find duplicate folders</button>
+          <button id="org-apply" class="btn btn-small btn-primary" disabled>Apply ticked</button>
+          <button id="org-undo" class="btn btn-small" disabled>Nothing to undo</button>
+        </div>
+        <p class="muted" id="org-status" role="status"></p>
+        <ul id="org-list" class="rows"></ul>
+
+        <h2 class="table-title">Browse</h2>
+        <input id="bm-filter" class="text-input wide" type="search" placeholder="Search bookmarks by title, address or folder" aria-label="Search bookmarks">
+        <div id="bm-tree"></div>
+      </div>
     </section>
 
     <section class="panel" data-view="settings" hidden>
@@ -136,6 +161,7 @@
   <script src="db.js"></script>
   <script src="ui.js"></script>
   <script src="linkcheck.js"></script>
+  <script src="bookmarks-ui.js"></script>
   <script src="library.js"></script>
 </body>
 </html>

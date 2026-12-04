@@ -124,6 +124,8 @@ function archiveTabs(tabIds, reason) {
       else replaced.push(...existing.filter((x) => x.key === key && x.reason !== 'bookmark').map((x) => x.id));
     }
     await DB.delMany('archive', failed.concat(replaced));
+    await mirrorRemove(existing.filter((x) => replaced.includes(x.id)));
+    await mirrorAdd(Array.from(entries.values(), (e) => e.entry).filter((e) => !failed.includes(e.id)));
     dirty();
     return { archived: removed.size, skipped: tabIds.length - removed.size, batchId };
   });
@@ -174,6 +176,7 @@ function restoreArchive(filter) {
       }
     }
     await DB.delMany('archive', done);
+    await mirrorRemove(entries.filter((e) => done.includes(e.id)));
     dirty();
     return { restored: done.length, failed: entries.length - done.length };
   });
@@ -446,7 +449,8 @@ chrome.omnibox.onInputEntered.addListener((text, disposition) => {
 // ---------- bookmarks (opt-in) ----------
 async function bookmarkReport(years) {
   if (!chrome.bookmarks || !(await has(['bookmarks']))) return { error: 'Bookmark access is not granted.' };
-  return TH.analyzeBookmarks(await chrome.bookmarks.getTree(), { now: Date.now(), years: Math.max(1, Number(years) || 3) });
+  const tree = await chrome.bookmarks.getTree();
+  return TH.analyzeBookmarks(tree, { now: Date.now(), years: Math.max(1, Number(years) || 3), skip: await mirrorSkip(tree) });
 }
 
 function archiveBookmarks(bookmarkIds) {
@@ -487,10 +491,12 @@ async function importData(text) {
   if (data.config) {
     const current = await readConfig();
     await applyConfig({ ...data.config, heapEnabled: current.heapEnabled, textIndexEnabled: current.textIndexEnabled,
-      autoArchiveEnabled: current.autoArchiveEnabled });
+      autoArchiveEnabled: current.autoArchiveEnabled, bookmarkMirror: current.bookmarkMirror });
   }
   await dataQueue(async () => {
-    await DB.putMany('archive', data.archive);
+    // Remember which entries already have a bookmark copy on this machine.
+    const mirrored = new Map((await DB.all('archive')).map((e) => [e.id, e.mirrorId]));
+    await DB.putMany('archive', data.archive.map((e) => (mirrored.get(e.id) ? { ...e, mirrorId: mirrored.get(e.id) } : e)));
     await DB.putMany('notes', data.notes);
     await DB.putMany('snoozed', data.snoozed);
     dirty();
@@ -502,7 +508,13 @@ const FEATURES = {
   archiveTabs: (m) => archiveTabs(m.tabIds || [], m.reason === 'triage' ? 'triage' : 'manual'),
   restoreArchive: (m) => restoreArchive((e) => (m.ids || []).includes(e.id)),
   undoBatch: (m) => restoreArchive((e) => e.batchId === m.batchId),
-  deleteArchive: (m) => dataQueue(() => DB.delMany('archive', m.ids || []).then(() => { dirty(); return { ok: true }; })),
+  deleteArchive: (m) => dataQueue(async () => {
+    const gone = (await DB.all('archive')).filter((e) => (m.ids || []).includes(e.id));
+    await DB.delMany('archive', gone.map((e) => e.id));
+    await mirrorRemove(gone);
+    dirty();
+    return { ok: true };
+  }),
   autoArchivePreview: () => autoArchive(true),
   runAutoArchive: () => autoArchive(false),
   triage: () => triage(),

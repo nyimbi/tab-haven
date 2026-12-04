@@ -105,6 +105,27 @@ const ids = (list) => list.map((t) => t.id).join();
   ck('bookmark duplicates keep newest', bm.duplicates.map((x) => x.id).join() === '1');
   ck('old bookmarks, managed excluded', bm.old.map((x) => x.id).join() === '1' && bm.old[0].folder === 'Bar');
 
+  const dir = (id, parentId, title, children, extra) => ({ id, parentId, title, children: children || [], ...extra });
+  const link = (id, parentId, url, title) => ({ id, parentId, url, title: title || url });
+  const full = [dir('0', undefined, '', [
+    dir('1', '0', 'Bar', [
+      dir('10', '1', 'Dev', [link('100', '10', 'https://github.com/a', 'repo')]),
+      dir('11', '1', 'dev ', [link('101', '11', 'https://x.com'), link('102', '11', 'https://y.com')]),
+      dir('12', '1', 'Hollow', [dir('13', '12', 'Inner')]),
+      dir('14', '1', 'Managed', [], { unmodifiable: 'managed' }),
+      dir('15', '1', 'Holder', [dir('16', '15', 'Mirror')])]),
+    dir('2', '0', 'Other', [link('200', '2', 'https://github.com/b', 'b')])])];
+  ck('other folder found', TH.otherBookmarks(full).id === '2');
+  const empties = TH.emptyFolders(full, ['16']);
+  ck('empty folders: topmost only, roots, managed and skipped kept', empties.map((x) => x.id).join() === '12', empties.map((x) => x.id).join());
+  const dups = TH.duplicateFolders(full);
+  ck('duplicate siblings keep the fullest', dups.length === 1 && dups[0].id === '11' && dups[0].others.join() === '10' && dups[0].items === 1);
+  const plan = TH.planFiling(full, [{ match: 'domain', pattern: 'github.com', groupName: 'Dev' }]);
+  ck('filing skips bookmarks already in a folder of that name', plan.map((p) => p.id).join() === '200' && plan[0].folder === 'Dev', JSON.stringify(plan));
+  ck('filing honours skipped folders', TH.planFiling(full, [{ pattern: 'b', match: 'title_contains' }], ['2']).every((p) => p.id !== '200'));
+  ck('filing without rules does nothing', TH.planFiling(full, []).length === 0);
+  ck('analysis honours skipped folders', TH.analyzeBookmarks(full, { now, years: 1, skip: ['11'] }).all.length === 2);
+
   ck('public url', TH.isPublicHttpUrl('https://example.com/a') && TH.isPublicHttpUrl('http://8.8.8.8/'));
   for (const u of ['http://localhost/', 'http://127.0.0.1/', 'http://2130706433/', 'http://192.168.1.1/', 'http://172.20.0.1/',
     'http://169.254.169.254/', 'http://nas.local/', 'http://router/', 'http://[::1]/', 'file:///etc/hosts']) {

@@ -45,6 +45,7 @@
     nudgeEnabled: true,
     snapshotsEnabled: true,
     textIndexEnabled: false,
+    bookmarkMirror: false,
     textExclude: ['accounts.google.com', 'mail.google.com', 'outlook.live.com', 'outlook.office.com']
   };
 

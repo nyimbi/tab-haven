@@ -102,6 +102,21 @@ Export selected or shown tabs, one group, or the archive as Markdown or JSON. **
 
 **Check listed links** contacts up to 500 listed addresses, without cookies, and shows those that look dead or unreachable. It skips private network addresses by name and address pattern, though a public site could still redirect to one.
 
+### Bookmark mirror
+
+Off by default. Turn it on under **Library > Bookmarks** and each archived tab is also copied into a **Tab Haven** folder in your bookmarks, filed by tab group or month. The copies sync wherever your bookmarks sync, to your phone too, and stay if you remove the extension. Restoring or deleting an archived tab removes its copy, unless you've moved the copy out of that folder. Notes, dates and undo details stay in the archive. Turning the mirror off leaves existing copies.
+
+### Bookmark organizer
+
+Also under **Library > Bookmarks**:
+
+- **Browse** the folder tree, or search it by title, address or folder name.
+- **File by group rules** moves matching bookmarks into folders under **Other bookmarks**, named after each rule's group. It uses the rules you saved on the dashboard.
+- **Find empty folders** lists folders with no bookmarks anywhere inside.
+- **Find duplicate folders** lists folders with the same name side by side and merges them into the fullest one.
+
+Each one shows a list first, and nothing changes until you press **Apply ticked**. **Undo** reverses the last ten changes, newest first. Chrome's own top-level folders, managed folders and the mirror folder are left alone.
+
 ### Search inside page text
 
 Off by default. When on, Tab Haven saves up to 10,000 characters of each page you load, on your machine, so you can search for words in an article. It needs access to all websites. Mail and Google sign-in pages are excluded to start with; **add your bank, health and work sites**. Turning it off deletes the saved text.
@@ -185,7 +200,7 @@ Change the first three at `chrome://extensions/shortcuts`.
 | `storage`, `unlimitedStorage` | Keep settings and the archive on your machine |
 | `alarms` | Auto-sleep, auto-archive, snooze and snapshots |
 | `sidePanel` | Show the side panel |
-| `history`, `bookmarks` | Optional: search them, and clean up bookmarks |
+| `history`, `bookmarks` | Optional: search them, and mirror, clean up and organize bookmarks |
 | `scripting` and website access | Optional: page text search. Website access alone is used for link checks |
 | `debugger` | Only after you opt in to the memory column |
 
@@ -196,7 +211,7 @@ Everything is stored in your Chrome profile, unencrypted. **Removing the extensi
 ## Limits
 
 - **Close still means close.** Use **Archive** for anything you might want. Snapshots are a safety net, not a history.
-- **No sync.** The archive stays on one machine; move it with a backup file.
+- **The archive doesn't sync.** The bookmark mirror syncs links only; move everything else with a backup file.
 - **No CPU or total memory figures.** Chrome's tab APIs don't expose them.
 - **Ages are matched by address.** Two tabs on the same page share a first-seen date.
 
@@ -214,6 +229,7 @@ The logic checks cover URL cleanup, duplicates, rules, ages, auto-archive choice
 |------|----------|
 | `shared.js`, `core.js` | Pure logic used by every surface and by the tests |
 | `features.js`, `db.js` | Archive, search, snooze, snapshots and the opt-in features; local database |
+| `organizer.js`, `bookmarks-ui.js` | Bookmark mirror, organizer and folder browser |
 | `library.*`, `sidepanel.*` | Library page and side panel |
 | `background.js` | Service worker: tab actions, auto-sleep, rules, memory readings |
 | `dashboard.*` | Full-page table |
