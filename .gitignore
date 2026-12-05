@@ -4,3 +4,7 @@ __pycache__/
 node_modules/
 .zvec*
 *.bak.*
+# Store listing material and archived sources stay on the publisher's machine.
+CHROMEWEBSTORE.md
+store/
+sources/

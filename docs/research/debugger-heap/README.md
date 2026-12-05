@@ -1,6 +1,6 @@
 # Per-tab memory through chrome.debugger
 
-Sources are quoted in `sources/chrome-debugger-excerpts.md`, retrieved 2026-12-05.
+Sources were retrieved 2026-12-05; excerpts are archived outside the repository.
 
 ## Findings
 

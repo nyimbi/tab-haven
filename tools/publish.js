@@ -43,7 +43,7 @@ function loadConfig(env, file) {
   for (const key of KEYS) config[key] = env[key] || saved[key] || '';
   const needed = ['CWS_PUBLISHER_ID', 'CWS_ITEM_ID'].concat(config.CWS_ACCESS_TOKEN ? [] : ['CWS_CLIENT_ID', 'CWS_CLIENT_SECRET', 'CWS_REFRESH_TOKEN']);
   const missing = needed.filter((key) => !config[key]);
-  if (missing.length) refuse('Missing ' + missing.join(', ') + '. Set them in the environment or in ' + file + ' (see CHROMEWEBSTORE.md).');
+  if (missing.length) refuse('Missing ' + missing.join(', ') + '. Set them in the environment or in ' + file + ' (see the Web Store API guide: https://developer.chrome.com/docs/webstore/using-api).');
   if (!/^[a-p]{32}$/.test(config.CWS_ITEM_ID)) refuse('CWS_ITEM_ID should be the 32 letter extension ID from the dashboard.');
   return config;
 }
@@ -53,7 +53,7 @@ function initConfig(file, log) {
   fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   const blank = Object.fromEntries(KEYS.filter((k) => k !== 'CWS_ACCESS_TOKEN').map((k) => [k, '']));
   fs.writeFileSync(file, JSON.stringify(blank, null, 2) + '\n', { mode: 0o600, flag: 'wx' });
-  log('Created ' + file + '. Fill it in, following CHROMEWEBSTORE.md.');
+  log('Created ' + file + '. Fill it in, following https://developer.chrome.com/docs/webstore/using-api');
 }
 
 async function request(url, options) {

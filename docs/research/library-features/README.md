@@ -1,6 +1,6 @@
 # Archive, search and the opt-in features
 
-Sources are quoted in `sources/chrome-extension-apis-excerpts.md`.
+Source excerpts are archived outside the repository.
 
 ## Decisions
 

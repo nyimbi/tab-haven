@@ -17,7 +17,7 @@ function stage(outDir) {
     .concat('LICENSE', ['16', '32', '48', '128'].map((n) => 'icons/' + n + '.png'), 'icons/icon.svg');
   for (const f of files) fs.copyFileSync(path.join(ROOT, f), path.join(outDir, f));
   // The store listing wants artwork with a transparent margin.
-  fs.copyFileSync(path.join(ROOT, 'store', 'icon-128.png'), path.join(outDir, 'icons', '128.png'));
+  fs.copyFileSync(path.join(ROOT, 'icons', 'store-128.png'), path.join(outDir, 'icons', '128.png'));
   for (const f of files.filter((n) => n.endsWith('.html'))) {
     const file = path.join(outDir, f);
     fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(/<!-- update:start -->[\s\S]*?<!-- update:end -->/g, ''));

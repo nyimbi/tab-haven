@@ -1,6 +1,6 @@
 # Publishing to the Chrome Web Store
 
-Checked 2026-12-05. Quotes are in [sources/chrome-web-store-excerpts.md](../../../sources/chrome-web-store-excerpts.md).
+Checked 2026-12-05. Source excerpts are archived outside the repository.
 
 ## Decisions
 

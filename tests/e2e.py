@@ -1113,7 +1113,7 @@ async def check_store_build(b: Browser, base: str) -> None:
 		assert 'update-ui.js' not in names and not [n for n in names if n.startswith(('store/', 'tests/', '.'))], names
 		manifest = json.loads(Path(tmp, 'ext', 'manifest.json').read_text())
 		assert 'debugger' not in json.dumps(manifest) and len(manifest['description']) <= 132
-		assert Path(tmp, 'ext', 'icons', '128.png').read_bytes() == Path(SRC, 'store', 'icon-128.png').read_bytes()
+		assert Path(tmp, 'ext', 'icons', '128.png').read_bytes() == Path(SRC, 'icons', 'store-128.png').read_bytes()
 		for page in Path(tmp, 'ext').glob('*.html'):
 			assert 'open-updates' not in page.read_text() and 'update-ui' not in page.read_text(), page.name
 		async with Browser(b.p, f'{tmp}/ext', f'{tmp}/profile') as store:
