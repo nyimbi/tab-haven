@@ -228,6 +228,7 @@ Treat the numbers as clues. They count JavaScript memory only, not images or gra
 |------|--------------|
 | `Alt+Shift+T` | Popup |
 | `Alt+Shift+D` | Dashboard |
+| `Alt+Shift+A` | Archive the tab you are on and move to the next one. Hold your nerve and tap along the strip. It heads right, skips folded groups, turns back left at the end, and the icon blinks `no` on pages it cannot archive |
 | `Alt+Shift+S` | Sleep idle tabs in this window |
 | `th` + space | Search from the address bar |
 | `K` `A` `C` `J` | Triage verdicts |
@@ -236,7 +237,7 @@ Treat the numbers as clues. They count JavaScript memory only, not images or gra
 | `Cmd+K` or `Ctrl+K` | Dashboard command box |
 | `U` | Undo a triage verdict |
 
-Change the first three at `chrome://extensions/shortcuts`. You can give the Library a shortcut there too.
+Change the first four at `chrome://extensions/shortcuts`, and look there if one does nothing: Chrome leaves a shortcut unset when something else has claimed it. You can give the Library a shortcut there too.
 
 ## Appendix C: What it's allowed to do
 

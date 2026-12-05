@@ -467,7 +467,9 @@ chrome.alarms.onAlarm.addListener((alarm) => {
 });
 
 chrome.commands.onCommand.addListener(async (command) => {
-  if (command === 'discard-selected-tab') {
+  if (command === 'archive-and-next') {
+    await archiveAndNext();
+  } else if (command === 'discard-selected-tab') {
     const tabs = await chrome.tabs.query({ currentWindow: true });
     for (const tab of tabs) {
       if (!tab || tab.active || tab.pinned || tab.audible || tab.discarded) continue;

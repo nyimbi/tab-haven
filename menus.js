@@ -25,6 +25,34 @@ async function flash(tabId, ok) {
   }, FLASH_MS);
 }
 
+// The shortcut: archive the tab in front and land on its neighbour, so repeated presses
+// work along the strip. Queued so that quick presses take one tab each.
+const shortcutQueue = TH.serialQueue();
+
+function archiveAndNext() {
+  return shortcutQueue(async () => {
+    const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+    if (!tab) return;
+    if (tab.incognito || !TH.isArchivable(TH.tabUrl(tab))) return flash(tab.id, false);
+    const [tabs, groups] = await Promise.all([chrome.tabs.query({ windowId: tab.windowId }), chrome.tabGroups.query({ windowId: tab.windowId })]);
+    const folded = new Set(groups.filter((g) => g.collapsed).map((g) => g.id));
+    const right = tabs.filter((t) => t.index > tab.index);
+    const left = tabs.filter((t) => t.index < tab.index).reverse();
+    const inView = (t) => !folded.has(t.groupId);
+    // To the right first, then back to the left; open a folded group only if nothing else is there.
+    let next = right.find(inView) || left.find(inView) || right[0] || left[0];
+    // Closing a window's only tab would close the window.
+    const spare = next ? null : await chrome.tabs.create({ windowId: tab.windowId, active: false });
+    next = next || spare;
+    await chrome.tabs.update(next.id, { active: true });
+    const done = await archiveTabs([tab.id], 'manual').catch(() => ({ archived: 0 }));
+    if (done.archived) return flash(next.id, true);
+    await chrome.tabs.update(tab.id, { active: true }).catch(() => {});
+    if (spare) await chrome.tabs.remove(spare.id);
+    return flash(tab.id, false);
+  });
+}
+
 function archiveLink(url) {
   return dataQueue(async () => {
     if (!TH.isArchivable(url)) return false;

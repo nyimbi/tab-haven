@@ -991,6 +991,38 @@ async def check_group_placing(b: Browser, base: str) -> None:
 	await b.home.evaluate('w => chrome.windows.remove(w)', win)
 
 
+async def check_archive_shortcut(b: Browser, base: str) -> None:
+	# The key press itself cannot be automated; the command's handler is called directly.
+	keys = {c['name']: c['shortcut'] for c in await b.home.evaluate('chrome.commands.getAll()')}
+	assert keys.get('archive-and-next'), keys
+	win = await b.home.evaluate('async u => (await chrome.windows.create({url: u, focused: true})).id', [f'{base}?sk={n}' for n in 'abcde'])
+	await b.home.wait_for_timeout(1500)
+	ids = {t['url'].split('sk=')[-1]: t['id'] for t in await b.tabs() if '?sk=' in t['url']}
+	# Without createProperties the tab would be moved into the calling page's window.
+	await b.home.evaluate('async ([w, i]) => { const g = await chrome.tabs.group({tabIds: i, createProperties: {windowId: w}}); await chrome.tabGroups.update(g, {collapsed: true}) }', [win, [ids['c']]])
+
+	async def front() -> str:
+		return await b.home.evaluate('async w => { const [t] = await chrome.tabs.query({windowId: w, active: true}); return t.url || t.pendingUrl }', win)
+
+	async def focus(name: str) -> None:
+		await b.home.evaluate('async ([w, t]) => { await chrome.windows.update(w, {focused: true}); await chrome.tabs.update(t, {active: true}) }', [win, ids[name]])
+
+	await focus('b')
+	await b.worker.evaluate('() => archiveAndNext()')
+	assert (await front()).endswith('sk=d'), await front()  # skips the folded group
+	await b.worker.evaluate('() => Promise.all([archiveAndNext(), archiveAndNext()])')
+	assert (await front()).endswith('sk=a'), await front()  # nothing left on the right, so go left
+	left = {t['url'].split('sk=')[-1] for t in await b.tabs() if '?sk=' in t['url']}
+	assert left == {'a', 'c'}, left
+	saved = {e['url'].split('sk=')[-1] for e in await b.db('archive') if '?sk=' in e['url']}
+	assert {'b', 'd', 'e'} <= saved, saved
+	await b.home.evaluate('t => chrome.tabs.remove(t)', ids['c'])
+	await b.worker.evaluate('() => archiveAndNext()')
+	remaining = await b.home.evaluate('async w => (await chrome.tabs.query({windowId: w})).map(t => t.url || t.pendingUrl)', win)
+	assert len(remaining) == 1 and 'sk=' not in remaining[0], remaining  # the window survives with a new tab
+	await b.home.evaluate('w => chrome.windows.remove(w)', win)
+
+
 async def check_tab_menu(b: Browser, base: str) -> None:
 	# Native menus cannot be clicked by automation, so the handler is called as Chrome would call it.
 	win = await b.home.evaluate('async u => (await chrome.windows.create({url: u})).id', [f'{base}?tm={n}' for n in ('keep', 'a', 'b', 'c', 'd')])
@@ -1106,7 +1138,7 @@ async def main() -> None:
 					checks = [functools.partial(check_groups_and_memory, memory=memory)]
 					if not memory:
 						checks += [check_archive, check_auto_archive_and_triage, check_notes_snooze_nudge_search,
-							check_text_snapshots_bookmarks_backup, check_mirror_and_organizer, check_links_and_topics, check_group_sorting, check_menus, check_page_markdown, check_add_to_group, check_layout, check_group_placing, check_tab_menu, check_store_build, check_pages, check_updates]
+							check_text_snapshots_bookmarks_backup, check_mirror_and_organizer, check_links_and_topics, check_group_sorting, check_menus, check_page_markdown, check_add_to_group, check_layout, check_group_placing, check_archive_shortcut, check_tab_menu, check_store_build, check_pages, check_updates]
 					for check in checks:
 						await check(b, base)
 						print('ok', getattr(check, '__name__', 'groups_and_memory'), 'memory' if memory else '')

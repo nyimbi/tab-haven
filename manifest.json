@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Tab Haven",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Search, group, sleep, archive and dedupe hundreds of tabs.",
   "permissions": [
     "tabs",
@@ -37,6 +37,12 @@
         "default": "Alt+Shift+T"
       },
       "description": "Open Tab Haven popup"
+    },
+    "archive-and-next": {
+      "suggested_key": {
+        "default": "Alt+Shift+A"
+      },
+      "description": "Archive this tab and move to the next one"
     },
     "discard-selected-tab": {
       "suggested_key": {
