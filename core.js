@@ -454,7 +454,20 @@
     const page = (id, title, extra) => ({ id, title, contexts: ['page'], documentUrlPatterns: pages, ...extra });
     const action = (id, title) => ({ id, title, contexts: ['action'] });
     const snoozes = { later: 'In 3 hours', tomorrow: 'Tomorrow 9:00', monday: 'Monday 9:00', week: 'In a week' };
+    // Right-clicking a tab in the strip (Chrome 150 and later; older versions skip these).
+    const strip = (id, title, parentId) => ({ id, title, contexts: ['tab'], ...(parentId ? { parentId } : {}) });
     return [
+      strip('tab-archive', 'Archive'),
+      strip('tab-snooze', 'Snooze'),
+      ...Object.entries(snoozes).map(([k, v]) => strip('tab-snooze:' + k, v, 'tab-snooze')),
+      strip('tab-sort', 'Sort this tab group'),
+      ...Object.entries(GROUP_ORDERS).map(([k, v]) => strip('tab-sort:' + k, v, 'tab-sort')),
+      strip('tab-groups', 'Tab groups'),
+      strip('tab-group-site', 'Group tabs from this website', 'tab-groups'),
+      strip('tab-collapse-groups', 'Collapse all', 'tab-groups'),
+      strip('tab-expand-groups', 'Expand all', 'tab-groups'),
+      strip('tab-place:first', 'Move all groups to the start', 'tab-groups'),
+      strip('tab-place:last', 'Move all groups to the end', 'tab-groups'),
       page('archive', 'Archive this tab'),
       page('snooze', 'Snooze this tab'),
       ...Object.entries(snoozes).map(([k, v]) => page('snooze:' + k, v, { parentId: 'snooze' })),

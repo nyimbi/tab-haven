@@ -1,0 +1,47 @@
+# Tab Haven privacy policy
+
+Last updated: 5 December 2026
+
+Tab Haven helps you find, group, put to sleep, archive and deduplicate browser tabs. It has no accounts, analytics or advertising, and its developer runs no server for it. Your data is not sent to the developer.
+
+## What it handles
+
+| Data | When | What it is used for |
+|------|------|---------------------|
+| Titles, addresses, icons and groups of your open tabs | While installed | Listing, searching, grouping, sorting and finding duplicates |
+| When a page was first seen and last used | While installed | Showing age, triage, auto-sleep and auto-archive |
+| Archived and snoozed tabs, notes, rules and settings | When you, or a rule you switched on, create them | Restoring tabs and applying your choices |
+| Snapshots of the addresses in your windows | Automatically (you can switch this off) or when you take one | Getting windows back |
+| Browsing history | Only if you grant the optional history permission | Showing matches when you search. Tab Haven does not keep a copy of your history |
+| Bookmarks | Only if you grant the optional bookmarks permission | Searching, checking, organizing and mirroring bookmarks |
+| Text of web pages | Only if you switch on page text search, or ask to save pages as Markdown or copy a group's links | Searching inside pages, or producing the file or list you asked for |
+
+## Where it is kept
+
+Everything Tab Haven saves stays in your Chrome profile on your device. It is not encrypted by Tab Haven. Private (Incognito) tabs are never archived, snapshotted or text-indexed.
+
+Saved page text is removed when you switch page text search off. Text of pages that are neither open nor archived is removed after 90 days.
+
+Removing the extension deletes what it stored. Files you exported, and bookmarks it created, remain until you delete them.
+
+## What leaves your device
+
+* Link checks: when you ask Tab Haven to check bookmarks, your browser contacts those addresses, without cookies, to see whether they still respond.
+* Tab lists display each tab's icon from the address Chrome reports for it.
+* If you use the bookmark mirror or organizer and have Chrome sync switched on, Chrome syncs those bookmarks with your Google account under Google's privacy policy.
+* Exported files and copied lists go only where you put them.
+* A copy loaded from the source code has a button that asks GitHub whether a newer version exists. The request includes the version you are running and nothing about your tabs. The Chrome Web Store version has no such button.
+
+Topic grouping, where available, uses the language model built into Chrome, which runs on your device.
+
+## Sharing and use
+
+Tab Haven does not sell user data or transfer it to third parties. It does not use or transfer it for anything unrelated to the features above, or to judge creditworthiness or for lending. Its use of information received from Chrome follows the Chrome Web Store User Data Policy, including the Limited Use requirements.
+
+## Your choices
+
+Optional permissions are requested only when you use the related feature, and you can withdraw them on the extension's page in Chrome. You can delete archived items and snapshots in the Library, or remove the extension to delete everything it stored.
+
+## Changes and questions
+
+Changes appear on this page with a new date. Ask questions by opening an issue at <https://github.com/nyimbi/tab-haven/issues>. Issues are public, so leave personal details out.

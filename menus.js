@@ -1,11 +1,18 @@
 'use strict';
 
-// Right-click menus on pages, links and the toolbar icon. Loaded last by background.js.
+// Right-click menus on tabs, pages, links and the toolbar icon. Loaded last by background.js.
 const FLASH_MS = 2000;
 
 async function createMenus() {
   await chrome.contextMenus.removeAll();
-  for (const item of TH.menuItems()) chrome.contextMenus.create(item, () => void chrome.runtime.lastError);
+  for (const item of TH.menuItems()) {
+    // Older Chrome throws on the tab strip context; the rest of the menus must still appear.
+    try {
+      chrome.contextMenus.create(item, () => void chrome.runtime.lastError);
+    } catch (e) {
+      if (!item.contexts.includes('tab')) throw e;
+    }
+  }
 }
 
 // A menu has no window of its own, so results show briefly on the toolbar icon.
@@ -81,14 +88,37 @@ async function setAllGroupsCollapsed(collapsed) {
   return groups.length > 0 && done.every((r) => r.status === 'fulfilled');
 }
 
+// As in Chrome's own tab menu, right-clicking one of several highlighted tabs acts on all of them.
+async function stripTargets(tab) {
+  if (!tab.highlighted) return [tab.id];
+  return (await chrome.tabs.query({ windowId: tab.windowId, highlighted: true })).map((t) => t.id);
+}
+
+async function groupSite(tab) {
+  const domain = TH.safeHostname(tab.url) && TH.getDomain(tab.url);
+  if (!domain) return false;
+  const ids = (await chrome.tabs.query({ windowId: tab.windowId }))
+    .filter((t) => !t.pinned && TH.safeHostname(t.url) && TH.getDomain(t.url) === domain).map((t) => t.id);
+  return !(await addToGroup({ tabIds: ids, name: domain })).error;
+}
+
 async function runMenu(info, tab) {
-  const [command, arg] = String(info.menuItemId).split(':');
+  const raw = String(info.menuItemId);
+  const onStrip = raw.startsWith('tab-');
+  const [command, arg] = (onStrip ? raw.slice(4) : raw).split(':');
+  const targets = onStrip ? await stripTargets(tab) : [tab.id];
   switch (command) {
+    case 'group-site':
+      return flash(tab.id, await groupSite(tab));
+    case 'place': {
+      const r = await placeGroups(arg);
+      return flash(tab.id, !r.error && !r.failed);
+    }
     case 'archive':
-      if ((await archiveTabs([tab.id], 'manual')).archived) return;
+      if ((await archiveTabs(targets, 'manual')).archived) return;
       return flash(tab.id, false);
     case 'snooze':
-      if ((await snoozeTabs([tab.id], TH.snoozeTime(arg, Date.now()))).snoozed) return;
+      if ((await snoozeTabs(targets, TH.snoozeTime(arg, Date.now()))).snoozed) return;
       return flash(tab.id, false);
     case 'sort': {
       if (tab.groupId === -1) return flash(tab.id, false);
@@ -132,6 +162,8 @@ chrome.runtime.onInstalled.addListener(() => { createMenus().catch(console.error
 
 // Remember which commit was loaded, and bring back the page the Reload button was pressed on.
 async function afterLoad() {
+  // Store installs are updated by the store, and have no checkout to read.
+  if ((await chrome.management.getSelf()).installType !== 'development') return;
   if (!(await chrome.storage.session.get('thLoadedCommit')).thLoadedCommit) {
     const read = (path) => fetch(chrome.runtime.getURL(path), { cache: 'no-store' }).then((r) => (r.ok ? r.text() : null), () => null);
     const head = await read('.git/HEAD');

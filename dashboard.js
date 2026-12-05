@@ -821,7 +821,9 @@
     ['search', 'archive', 'triage', 'snoozed', 'snapshots', 'bookmarks', 'settings']
       .forEach((view) => list.push({ name: 'Library: ' + view, run: () => { location.href = 'library.html#' + view; } }));
     list.push({ name: 'Where do I stand? Summary of tabs', run: () => welcome(true) });
-    list.push({ name: 'Check for updates', run: () => document.querySelector('.open-updates').click() });
+    // The Web Store build has no update button; the store handles updates.
+    const update = document.querySelector('.open-updates');
+    if (update) list.push({ name: 'Check for updates', run: () => update.click() });
     state.tabs.forEach((t) => list.push({ name: t.title || t.url, hint: TH.getDomain(t.url), tab: true, run: () => send({ type: 'focusTab', tabId: t.id, windowId: t.windowId }) }));
     return list;
   }

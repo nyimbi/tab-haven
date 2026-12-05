@@ -15,3 +15,14 @@ Quoted in [chrome-extension-apis-excerpts.md](chrome-extension-apis-excerpts.md)
 | Side panel API | https://developer.chrome.com/docs/extensions/reference/api/sidePanel |
 | Omnibox API | https://developer.chrome.com/docs/extensions/reference/api/omnibox |
 | Prompt API | https://developer.chrome.com/docs/ai/prompt-api |
+
+Quoted in [chrome-web-store-excerpts.md](chrome-web-store-excerpts.md), retrieved 2026-12-05.
+
+| Source | URL |
+|--------|-----|
+| Web Store: register | https://developer.chrome.com/docs/webstore/register |
+| Web Store: two-step-verification | https://developer.chrome.com/docs/webstore/program-policies/two-step-verification |
+| Web Store: images | https://developer.chrome.com/docs/webstore/images |
+| Web Store: publish | https://developer.chrome.com/docs/webstore/publish |
+| Web Store: cws-dashboard-privacy | https://developer.chrome.com/docs/webstore/cws-dashboard-privacy |
+| Web Store: user-data-faq | https://developer.chrome.com/docs/webstore/program-policies/user-data-faq |

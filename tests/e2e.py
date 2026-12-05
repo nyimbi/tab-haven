@@ -991,6 +991,64 @@ async def check_group_placing(b: Browser, base: str) -> None:
 	await b.home.evaluate('w => chrome.windows.remove(w)', win)
 
 
+async def check_tab_menu(b: Browser, base: str) -> None:
+	# Native menus cannot be clicked by automation, so the handler is called as Chrome would call it.
+	win = await b.home.evaluate('async u => (await chrome.windows.create({url: u})).id', [f'{base}?tm={n}' for n in ('keep', 'a', 'b', 'c', 'd')])
+	await b.home.wait_for_timeout(1500)
+	ids = {t['url'].split('tm=')[-1]: t['id'] for t in await b.tabs() if '?tm=' in t['url']}
+	run = 'async ([id, tabId]) => runMenu({menuItemId: id}, await chrome.tabs.get(tabId))'
+	strip = await b.worker.evaluate('async () => { const out = []; for (const m of TH.menuItems().filter(x => x.contexts.includes("tab"))) await chrome.contextMenus.update(m.id, {}).catch(() => out.push(m.id)); return [TH.menuItems().filter(x => x.contexts.includes("tab")).length, out] }')
+	assert strip[0] >= 15 and strip[1] == [], strip
+
+	async def live() -> dict:
+		return {t['url'].split('tm=')[-1]: t for t in await b.tabs() if '?tm=' in t['url']}
+
+	await b.worker.evaluate(run, ['tab-group-site', ids['b']])
+	now = await live()
+	assert len({t['groupId'] for t in now.values()}) == 1 and now['b']['groupId'] != -1, now
+	await b.worker.evaluate(run, ['tab-sort:title', ids['b']])
+	await b.worker.evaluate(run, ['tab-collapse-groups', ids['b']])
+	assert all(g['collapsed'] for g in (await b.send({'type': 'getState'}))['groups'])
+	await b.worker.evaluate(run, ['tab-expand-groups', ids['b']])
+	await b.worker.evaluate(run, ['tab-place:last', ids['b']])
+
+	# Two highlighted tabs are archived together; an unhighlighted one is taken alone.
+	await b.home.evaluate('async ([w, i]) => { const at = async id => (await chrome.tabs.get(id)).index; await chrome.tabs.highlight({windowId: w, tabs: [await at(i[0]), await at(i[1])]}) }', [win, [ids['a'], ids['c']]])
+	await b.worker.evaluate(run, ['tab-archive', ids['c']])
+	assert set(await live()) == {'keep', 'b', 'd'}, set(await live())
+	await b.worker.evaluate(run, ['tab-snooze:week', ids['d']])
+	assert set(await live()) == {'keep', 'b'}, set(await live())
+	snoozed = [s for s in await b.db('snoozed') if '?tm=' in s['url']]
+	assert [s['url'].split('tm=')[-1] for s in snoozed] == ['d']
+	await b.send({'type': 'wakeSnoozed', 'ids': [s['id'] for s in snoozed]})
+	await b.home.evaluate('w => chrome.windows.remove(w).catch(() => {})', win)
+
+
+async def check_store_build(b: Browser, base: str) -> None:
+	import zipfile
+	out = subprocess.run(['node', 'tools/package.js'], cwd=SRC, check=True, capture_output=True, text=True).stdout.strip()
+	with tempfile.TemporaryDirectory() as tmp:
+		with zipfile.ZipFile(out) as z:
+			names = z.namelist()
+			z.extractall(f'{tmp}/ext')
+		assert 'update-ui.js' not in names and not [n for n in names if n.startswith(('store/', 'tests/', '.'))], names
+		manifest = json.loads(Path(tmp, 'ext', 'manifest.json').read_text())
+		assert 'debugger' not in json.dumps(manifest) and len(manifest['description']) <= 132
+		assert Path(tmp, 'ext', 'icons', '128.png').read_bytes() == Path(SRC, 'store', 'icon-128.png').read_bytes()
+		for page in Path(tmp, 'ext').glob('*.html'):
+			assert 'open-updates' not in page.read_text() and 'update-ui' not in page.read_text(), page.name
+		async with Browser(b.p, f'{tmp}/ext', f'{tmp}/profile') as store:
+			for name in ('popup.html', 'sidepanel.html', 'library.html#settings'):
+				await store.page(name)
+			dash = store.home
+			await dash.bring_to_front()
+			await dash.click('#palette-open')
+			await dash.keyboard.type('updates')
+			assert await dash.locator('#palette-list li').count() == 0
+			await dash.wait_for_timeout(500)
+			assert store.errors == [], store.errors
+
+
 async def check_pages(b: Browser, base: str) -> None:
 	for name in ('popup.html', 'sidepanel.html', 'library.html', 'library.html?q=story#search'):
 		page = await b.page(name)
@@ -1048,7 +1106,7 @@ async def main() -> None:
 					checks = [functools.partial(check_groups_and_memory, memory=memory)]
 					if not memory:
 						checks += [check_archive, check_auto_archive_and_triage, check_notes_snooze_nudge_search,
-							check_text_snapshots_bookmarks_backup, check_mirror_and_organizer, check_links_and_topics, check_group_sorting, check_menus, check_page_markdown, check_add_to_group, check_layout, check_group_placing, check_pages, check_updates]
+							check_text_snapshots_bookmarks_backup, check_mirror_and_organizer, check_links_and_topics, check_group_sorting, check_menus, check_page_markdown, check_add_to_group, check_layout, check_group_placing, check_tab_menu, check_store_build, check_pages, check_updates]
 					for check in checks:
 						await check(b, base)
 						print('ok', getattr(check, '__name__', 'groups_and_memory'), 'memory' if memory else '')

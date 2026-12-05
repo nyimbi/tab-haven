@@ -164,6 +164,7 @@ Most of this is also a right-click away.
 
 | Right-click | And you can |
 |-------------|-------------|
+| A tab in the tab strip (Chrome 150 or later) | Archive or snooze it, sort its group, gather every tab from the same website into a group, collapse or expand all groups, or move all groups to the start or end. With several tabs highlighted, archive and snooze take the lot |
 | A web page | Save it as Markdown, archive or snooze the tab, sort its group, copy the group's links, collapse or expand every group, allow duplicates of the site, or never auto-archive it |
 | A link | Save it to the archive without even opening it |
 | The Tab Haven toolbar icon | Open the dashboard, Library or side panel, close duplicates, sleep this window's idle tabs, or (under **All tab groups**) collapse or expand every group |
@@ -172,7 +173,7 @@ Most of this is also a right-click away.
 
 A menu can't chat back, so the toolbar icon blinks `ok` or `no` for a couple of seconds. (`no` usually means the tab isn't in a group, or there was nothing to do.) **Close duplicate tabs** doesn't stop to ask, but it takes a snapshot first, in case you were fond of one.
 
-You won't find these on the menu you get by right-clicking a tab in the tab strip. Tab Haven only adds to the three places above.
+On the tab strip, Chrome tucks these under a Tab Haven entry. Older versions of Chrome simply don't offer that one, and the other menus work as before.
 
 ## Chapter 5: Attack of the clones
 
@@ -254,6 +255,8 @@ Change the first three at `chrome://extensions/shortcuts`. You can give the Libr
 
 No analytics, no servers, and your tab list isn't sent anywhere. The only network requests it makes are to show favicons from the address Chrome reports, to check links when you ask, and to ask GitHub about updates when you press the button (that request names the commit you're on, nothing about you or your tabs).
 
+The formal version is in the [privacy policy](PRIVACY.md).
+
 Everything lives unencrypted in your Chrome profile. **Remove the extension and the archive goes with it**, so back up first. Incognito tabs are never archived, snapshotted or indexed.
 
 ## Appendix D: The fine print, cheerfully
@@ -269,7 +272,7 @@ Everything lives unencrypted in your Chrome profile. **Remove the extension and 
 ```sh
 npm test                 # logic checks
 npm run test:browser     # real browser; needs Python playwright and its Chromium
-npm run package          # Web Store zip in dist/, without the debugger option
+npm run package          # Web Store zip in dist/, without the debugger option or Update button
 ```
 
 The logic checks cover address cleanup, duplicates, rules, ages, auto-archive choices, search ranking, snooze times, ordering, export and import, bookmarks, packaging and the permission toggle. They fail if `manifest.json` still has `debugger` in it, so run `npm run memory:off` before committing.
@@ -288,6 +291,7 @@ The browser test can't accept permission prompts or type in the address bar, and
 | `theme.css`, `palette.js` | Light and dark colours, and the command box |
 | `export-ui.js`, `topics-ui.js`, `sort-ui.js`, `group-ui.js` | Export, topic grouping, sorting and add-to-group |
 | `library.*`, `sidepanel.*` | Library and side panel |
+| `tools/package.js`, `store/`, `CHROMEWEBSTORE.md` | Store build, store artwork and listing text |
 | `tools/memory-permission.js` | Adds or removes the `debugger` permission |
 | `docs/research/`, `sources/` | Why things are the way they are |
 

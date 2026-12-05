@@ -8,11 +8,20 @@ const { setDebugger } = require('./memory-permission.js');
 
 const ROOT = path.join(__dirname, '..');
 const RUNTIME = /^[^.][\w-]*\.(js|html|css)$/;
+// Only useful in a git checkout; the Web Store delivers its own updates.
+const CHECKOUT_ONLY = new Set(['update-ui.js']);
 
 function stage(outDir) {
   fs.mkdirSync(path.join(outDir, 'icons'), { recursive: true });
-  const files = fs.readdirSync(ROOT).filter((f) => RUNTIME.test(f)).concat('LICENSE', fs.readdirSync(path.join(ROOT, 'icons')).map((f) => 'icons/' + f));
+  const files = fs.readdirSync(ROOT).filter((f) => RUNTIME.test(f) && !CHECKOUT_ONLY.has(f))
+    .concat('LICENSE', ['16', '32', '48', '128'].map((n) => 'icons/' + n + '.png'), 'icons/icon.svg');
   for (const f of files) fs.copyFileSync(path.join(ROOT, f), path.join(outDir, f));
+  // The store listing wants artwork with a transparent margin.
+  fs.copyFileSync(path.join(ROOT, 'store', 'icon-128.png'), path.join(outDir, 'icons', '128.png'));
+  for (const f of files.filter((n) => n.endsWith('.html'))) {
+    const file = path.join(outDir, f);
+    fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(/<!-- update:start -->[\s\S]*?<!-- update:end -->/g, ''));
+  }
   const manifest = setDebugger(JSON.parse(fs.readFileSync(path.join(ROOT, 'manifest.json'), 'utf8')), false);
   fs.writeFileSync(path.join(outDir, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
   // Hide the memory section; its elements stay so the dashboard script is unchanged.

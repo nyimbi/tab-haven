@@ -1,6 +1,6 @@
 {
   "name": "tab-haven",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "private": true,
   "license": "MIT",
   "description": "Chrome extension: search, group, sort, sleep, and dedupe tabs.",
