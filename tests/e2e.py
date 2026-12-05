@@ -514,6 +514,16 @@ async def check_menus(b: Browser, base: str) -> None:
 	copied = await page.evaluate('navigator.clipboard.readText()')
 	assert sorted(copied.split('\n')) == [base + '?menu1', base + '?menu2'], copied
 
+	other = await b.home.evaluate('async u => { const w = await chrome.windows.create({url: u}); const g = await chrome.tabs.group({tabIds: w.tabs.map(t => t.id), createProperties: {windowId: w.id}}); return w.id }',
+		[base + '?far1', base + '?far2'])
+	collapsed = 'async () => (await chrome.tabGroups.query({})).map(g => g.collapsed)'
+	for item, want in [('collapse-groups', True), ('expand-groups', False), ('collapse-groups:toolbar', True), ('expand-groups:toolbar', False)]:
+		await click(item, one)
+		states = await b.home.evaluate(collapsed)
+		assert len(states) >= 2 and all(s is want for s in states), (item, states)
+	assert await b.home.evaluate(badge, one) == 'ok'
+	await b.home.evaluate('w => chrome.windows.remove(w)', other)
+
 	await click('whitelist', one)
 	await click('no-archive', one)
 	config = (await b.send({'type': 'getState'}))['config']

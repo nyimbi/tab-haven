@@ -146,9 +146,11 @@ Most of this is also a right-click away.
 
 | Right-click | And you can |
 |-------------|-------------|
-| A web page | Save it as Markdown, archive or snooze the tab, sort its group, copy the group's links, allow duplicates of the site, or never auto-archive it |
+| A web page | Save it as Markdown, archive or snooze the tab, sort its group, copy the group's links, collapse or expand every group, allow duplicates of the site, or never auto-archive it |
 | A link | Save it to the archive without even opening it |
-| The Tab Haven toolbar icon | Open the dashboard, Library or side panel, close duplicates, or sleep this window's idle tabs |
+| The Tab Haven toolbar icon | Open the dashboard, Library or side panel, close duplicates, sleep this window's idle tabs, or (under **All tab groups**) collapse or expand every group |
+
+**Collapse all** and **Expand all** work across every window, so the whole strip folds up or opens out in one go.
 
 A menu can't chat back, so the toolbar icon blinks `ok` or `no` for a couple of seconds. (`no` usually means the tab isn't in a group, or there was nothing to do.) **Close duplicate tabs** doesn't stop to ask, but it takes a snapshot first, in case you were fond of one.
 

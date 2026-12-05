@@ -74,6 +74,13 @@ async function savePageMarkdown(tabId) {
   return true;
 }
 
+// Every group in every window. A group Chrome refuses to change does not stop the rest.
+async function setAllGroupsCollapsed(collapsed) {
+  const groups = await chrome.tabGroups.query({});
+  const done = await Promise.allSettled(groups.map((g) => chrome.tabGroups.update(g.id, { collapsed })));
+  return groups.length > 0 && done.every((r) => r.status === 'fulfilled');
+}
+
 async function runMenu(info, tab) {
   const [command, arg] = String(info.menuItemId).split(':');
   switch (command) {
@@ -92,6 +99,10 @@ async function runMenu(info, tab) {
       return flash(tab.id, await savePageMarkdown(tab.id));
     case 'copy-group':
       return flash(tab.id, await copyGroupLinks(tab).catch(() => false));
+    case 'collapse-groups':
+      return flash(tab.id, await setAllGroupsCollapsed(true));
+    case 'expand-groups':
+      return flash(tab.id, await setAllGroupsCollapsed(false));
     case 'whitelist':
       return flash(tab.id, await addDomain('dupeWhitelist', tab.url));
     case 'no-archive':

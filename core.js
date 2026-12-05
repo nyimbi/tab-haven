@@ -403,6 +403,8 @@
       ...Object.entries(GROUP_ORDERS).map(([k, v]) => page('sort:' + k, v, { parentId: 'sort' })),
       page('save-markdown', 'Save page as Markdown'),
       page('copy-group', "Copy this tab group's links"),
+      page('collapse-groups', 'Collapse all tab groups'),
+      page('expand-groups', 'Expand all tab groups'),
       page('whitelist', 'Allow duplicates of this site'),
       page('no-archive', 'Never auto-archive this site'),
       { id: 'save-link', title: 'Save link to Tab Haven archive', contexts: ['link'], targetUrlPatterns: pages },
@@ -410,7 +412,10 @@
       action('open-library', 'Open Library'),
       action('open-panel', 'Open side panel'),
       action('close-dupes', 'Close duplicate tabs'),
-      action('sleep-inactive', 'Sleep inactive tabs in this window')
+      action('sleep-inactive', 'Sleep inactive tabs in this window'),
+      action('all-groups', 'All tab groups'),
+      { ...action('collapse-groups:toolbar', 'Collapse all'), parentId: 'all-groups' },
+      { ...action('expand-groups:toolbar', 'Expand all'), parentId: 'all-groups' }
     ];
   }
 
