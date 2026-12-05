@@ -57,7 +57,7 @@ A copy without a `.git` folder (a downloaded zip) can only compare version numbe
 
 ### Around the dashboard
 
-Your tabs come first. Chrome's tab groups appear as coloured sections you can fold, and you can drag tabs (one, or the whole selection) from one to another, or onto **Not in a group** to set them free, with **Undo** if your aim was off. Prefer one flat list? Press **List**. Column headings sort. None of the sorting or folding here touches your real tab strip.
+Your tabs come first. Chrome's tab groups appear as coloured sections you can fold, and you can drag tabs (one, or the whole selection) from one to another, or onto **Not in a group** to set them free, with **Undo** if your aim was off. Prefer one flat list? Press **List**. Column headings sort. Choose **Groups first** or **Groups last** to decide which end your groups sit at (the plain list can also mix them in). None of this sorting or folding touches your real tab strip, until you ask: **Apply to tab strip** moves every window's groups to the start (after any pinned tabs) or the end, keeping their order, with **Undo**.
 
 The counts along the top are also the filters: press **Duplicates** to see them, and the button for closing them appears right there. Tick some tabs and a bar floats up from the bottom with **Add to group**, **Archive**, **Snooze**, **Sleep**, **Close** and, under **More**, notes, exports and ungrouping. The occasional machinery (automatic grouping, exports, sorting, rules, the duplicate whitelist, memory) waits behind **Tools**. Tab Haven's own pages stay out of the list unless you ask for them under **View**.
 

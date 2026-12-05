@@ -935,6 +935,62 @@ async def group_of_id(b: Browser, tab_id: int) -> int:
 	return await b.home.evaluate('async i => (await chrome.tabs.get(i)).groupId', tab_id)
 
 
+async def check_group_placing(b: Browser, base: str) -> None:
+	win = await b.home.evaluate('async u => (await chrome.windows.create({url: u})).id', [f'{base}?pl={n}' for n in ('pin', 'u1', 'a', 'b', 'u2', 'c', 'u3', 'd', 'e', 'u4')])
+	await b.home.wait_for_timeout(1500)
+	ids = {t['url'].split('pl=')[-1]: t['id'] for t in await b.tabs() if '?pl=' in t['url']}
+	make = 'async ([w, i, n]) => { const g = await chrome.tabs.group({tabIds: i, createProperties: {windowId: w}}); await chrome.tabGroups.update(g, {title: n}) }'
+	await b.home.evaluate('i => chrome.tabs.update(i, {pinned: true})', ids['pin'])
+	for name, members in (('One', ['a', 'b']), ('Two', ['c']), ('Three', ['d', 'e'])):
+		await b.home.evaluate(make, [win, [ids[m] for m in members], name])
+
+	async def strip() -> list[str]:
+		return [t['url'].split('pl=')[-1] for t in sorted((t for t in await b.tabs() if t['windowId'] == win and '?pl=' in t['url']), key=lambda t: t['index'])]
+
+	start = await strip()
+	assert start == ['pin', 'u1', 'a', 'b', 'u2', 'c', 'u3', 'd', 'e', 'u4'], start
+	for where, want in (('first', ['pin', 'a', 'b', 'c', 'd', 'e', 'u1', 'u2', 'u3', 'u4']), ('last', ['pin', 'u1', 'u2', 'u3', 'u4', 'a', 'b', 'c', 'd', 'e'])):
+		done = await b.send({'type': 'placeGroups', 'where': where})
+		assert await strip() == want and not done['failed'], (where, await strip(), done)
+		again = await b.send({'type': 'placeGroups', 'where': where})
+		assert again['moved'] == 0, (where, again)
+		await b.send({'type': 'restoreGroups', 'previous': done['previous']})
+		assert await strip() == start, (where, 'undo', await strip())
+
+	dash = await b.page('dashboard.html')
+	await dash.evaluate('() => localStorage.clear()')
+	await dash.reload()
+	await dash.wait_for_selector('.group-row')
+	await dash.fill('#search', 'pl=')
+	await dash.wait_for_timeout(500)
+	grouped = 'els => els.map(r => r.querySelector(".url-text").textContent.split("pl=")[1])'
+	names = lambda: dash.eval_on_selector_all('.tab-row', grouped)
+	loose = {'pin', 'u1', 'u2', 'u3', 'u4'}
+	assert set((await names())[:5]) == {'a', 'b', 'c', 'd', 'e'}
+	await dash.select_option('#group-place', 'last')
+	await dash.wait_for_timeout(300)
+	assert set((await names())[:5]) == loose, await names()
+	await dash.click('[data-view-mode=list]')
+	await dash.wait_for_timeout(300)
+	assert await dash.input_value('#group-place') == 'mixed' and await dash.locator('#strip-apply').is_hidden()
+	for value, head in (('first', {'a', 'b', 'c', 'd', 'e'}), ('last', loose)):
+		await dash.select_option('#group-place', value)
+		await dash.wait_for_timeout(300)
+		assert set((await names())[:5]) == head, (value, await names())
+	await dash.reload()
+	await dash.wait_for_selector('.tab-row')
+	assert await dash.input_value('#group-place') == 'last', 'choice forgotten'
+	await dash.click('#strip-apply')
+	await dash.wait_for_selector('#toast-undo:not([hidden])')
+	assert (await strip())[-5:] == ['a', 'b', 'c', 'd', 'e'], await strip()
+	await dash.click('#toast-undo')
+	await dash.wait_for_timeout(1200)
+	assert await strip() == start, await strip()
+	await dash.evaluate('() => localStorage.clear()')
+	await dash.close()
+	await b.home.evaluate('w => chrome.windows.remove(w)', win)
+
+
 async def check_pages(b: Browser, base: str) -> None:
 	for name in ('popup.html', 'sidepanel.html', 'library.html', 'library.html?q=story#search'):
 		page = await b.page(name)
@@ -992,7 +1048,7 @@ async def main() -> None:
 					checks = [functools.partial(check_groups_and_memory, memory=memory)]
 					if not memory:
 						checks += [check_archive, check_auto_archive_and_triage, check_notes_snooze_nudge_search,
-							check_text_snapshots_bookmarks_backup, check_mirror_and_organizer, check_links_and_topics, check_group_sorting, check_menus, check_page_markdown, check_add_to_group, check_layout, check_pages, check_updates]
+							check_text_snapshots_bookmarks_backup, check_mirror_and_organizer, check_links_and_topics, check_group_sorting, check_menus, check_page_markdown, check_add_to_group, check_layout, check_group_placing, check_pages, check_updates]
 					for check in checks:
 						await check(b, base)
 						print('ok', getattr(check, '__name__', 'groups_and_memory'), 'memory' if memory else '')

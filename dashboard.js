@@ -45,6 +45,8 @@
     windowNumbers: new Map(),
     heapAvailable: false,
     viewMode: pref.get('thView', 'groups'),
+    // Where grouped tabs go, remembered separately for each layout.
+    place: { groups: pref.get('thPlaceGroups', 'first'), list: pref.get('thPlaceList', 'mixed') },
     showOwn: pref.get('thShowOwn', false),
     folded: new Set(pref.get('thFolded', [])),
     cursor: null,
@@ -117,6 +119,12 @@
       dupCounts: state.dupCounts,
       heap: state.heap
     });
+    const place = state.place[state.viewMode];
+    if (state.viewMode === 'list' && place !== 'mixed') {
+      const grouped = tabs.filter((t) => t.groupId != null && t.groupId !== -1);
+      const loose = tabs.filter((t) => !grouped.includes(t));
+      tabs = place === 'first' ? grouped.concat(loose) : loose.concat(grouped);
+    }
     return tabs;
   }
 
@@ -242,7 +250,7 @@
     const grouped = Array.from(byId.values()).filter((s) => s.tabs.length)
       .sort((a, b) => a.group.windowId - b.group.windowId || at(a) - at(b));
     // The ungrouped header stays while there are groups, so there is somewhere to drag a tab out to.
-    return grouped.concat(loose);
+    return state.place.groups === 'last' ? [loose, ...grouped] : [...grouped, loose];
   }
 
   const groupMembers = (section) => state.items.filter((i) => i.tab && String(i.section) === String(section)).map((i) => i.tab.id);
@@ -286,6 +294,12 @@
     const now = state.raw ? state.raw.now : Date.now();
     els.searchCount.textContent = tabs.length + ' shown';
     els.empty.hidden = tabs.length !== 0;
+    const place = $('group-place');
+    const choices = [['first', 'Groups first'], ['last', 'Groups last']].concat(state.viewMode === 'list' ? [['mixed', 'Groups mixed in']] : []);
+    place.innerHTML = choices.map(([v, label]) => '<option value="' + v + '">' + label + '</option>').join('');
+    place.value = state.place[state.viewMode];
+    place.hidden = state.groups.length === 0;
+    $('strip-apply').hidden = state.groups.length === 0 || place.value === 'mixed';
     $('groups-fold').hidden = state.viewMode !== 'groups' || state.groups.length === 0;
     $('groups-fold').textContent = state.groups.every((g) => state.folded.has(g.id)) ? 'Expand all' : 'Collapse all';
     for (const b of document.querySelectorAll('[data-view-mode]')) b.setAttribute('aria-pressed', String(b.dataset.viewMode === state.viewMode));
@@ -562,6 +576,22 @@
     render();
   }
 
+  function setPlace(value) {
+    state.place[state.viewMode] = value;
+    pref.set(state.viewMode === 'list' ? 'thPlaceList' : 'thPlaceGroups', value);
+    render();
+  }
+
+  async function placeStrip(where) {
+    const r = await send({ type: 'placeGroups', where });
+    if (r.error) return toast(r.error);
+    await refresh();
+    const failed = r.failed ? ' ' + r.failed + ' could not be moved.' : '';
+    if (!r.moved) return toast('Groups are already ' + where + ' in every window.' + failed);
+    toast('Moved ' + r.moved + ' group(s) to the ' + (where === 'first' ? 'start' : 'end') + ' of the tab strip.' + failed,
+      () => send({ type: 'restoreGroups', previous: r.previous }));
+  }
+
   function focusCursor() {
     const row = els.body.querySelector('tr.cursor');
     if (row) row.focus({ preventScroll: false });
@@ -731,6 +761,8 @@
       syncSortDirUi();
       render();
     }));
+    $('group-place').addEventListener('change', (e) => setPlace(e.target.value));
+    $('strip-apply').addEventListener('click', () => placeStrip(state.place[state.viewMode]));
     $('groups-fold').addEventListener('click', () => {
       const ids = state.groups.map((g) => g.id);
       fold(ids, !ids.every((id) => state.folded.has(id)));
@@ -780,6 +812,8 @@
     [['all', 'all tabs'], ['duplicate', 'duplicates'], ['discarded', 'sleeping tabs'], ['audible', 'tabs playing audio'], ['pinned', 'pinned tabs'], ['grouped', 'grouped tabs']]
       .forEach(([value, label]) => list.push({ name: 'Show ' + label, run: () => setFilter(value) }));
     list.push({ name: 'Layout: groups', run: () => setViewMode('groups') }, { name: 'Layout: plain list', run: () => setViewMode('list') });
+    list.push({ name: 'Dashboard: tab groups first', run: () => setPlace('first') }, { name: 'Dashboard: tab groups last', run: () => setPlace('last') });
+    list.push({ name: 'Tab strip: move groups to the start', run: () => placeStrip('first') }, { name: 'Tab strip: move groups to the end', run: () => placeStrip('last') });
     list.push({ name: 'Collapse all groups', run: () => fold(state.groups.map((g) => g.id), true) }, { name: 'Expand all groups', run: () => fold(state.groups.map((g) => g.id), false) });
     [['grouping-panel', 'Group tabs automatically'], ['export-panel', 'Export links'], ['sort-panel', 'Sort tabs within groups'], ['topic-panel', 'Group by topic']]
       .forEach(([id, label]) => list.push({ name: 'Tools: ' + label, run: () => openTools(id) }));

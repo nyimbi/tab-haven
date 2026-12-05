@@ -701,7 +701,63 @@ function undoAddToGroup(previous) {
   });
 }
 
+// ---------- where groups sit in the strip ----------
+async function stripGroups() {
+  const tabs = await chrome.tabs.query({ windowType: 'normal' });
+  const found = new Map();
+  for (const t of tabs.sort((a, b) => a.windowId - b.windowId || a.index - b.index)) {
+    if (t.groupId === -1) continue;
+    if (!found.has(t.groupId)) found.set(t.groupId, { groupId: t.groupId, windowId: t.windowId, index: t.index, size: 0 });
+    found.get(t.groupId).size += 1;
+  }
+  return { tabs, groups: Array.from(found.values()) };
+}
+
+// Moves every window's groups together, after the pinned tabs or at the end, keeping their order.
+function placeGroups(where) {
+  return enqueueRuleWork(async () => {
+    const { tabs, groups } = await stripGroups();
+    const previous = [];
+    let failed = 0;
+    for (const windowId of new Set(groups.map((g) => g.windowId))) {
+      const mine = groups.filter((g) => g.windowId === windowId);
+      const total = tabs.filter((t) => t.windowId === windowId).length;
+      let next = where === 'first' ? tabs.filter((t) => t.windowId === windowId && t.pinned).length
+        : total - mine.reduce((n, g) => n + g.size, 0);
+      if (mine.every((g, i) => g.index === next + mine.slice(0, i).reduce((n, x) => n + x.size, 0))) continue;
+      for (const g of mine) {
+        try {
+          await chrome.tabGroups.move(g.groupId, { index: where === 'first' ? next : -1 });
+          next += g.size;
+          previous.push({ groupId: g.groupId, index: g.index });
+        } catch (e) {
+          failed += 1;
+        }
+      }
+    }
+    return { moved: previous.length, failed, previous };
+  });
+}
+
+// Puts groups back where they were. A group cannot be moved into the middle of another, so groups
+// returning leftwards go leftmost first, and groups returning rightwards go rightmost first.
+function restoreGroups(previous) {
+  return enqueueRuleWork(async () => {
+    const now = new Map((await stripGroups()).groups.map((g) => [g.groupId, g.index]));
+    const rows = (previous || []).filter((r) => now.has(r.groupId));
+    const leftward = rows.filter((r) => r.index < now.get(r.groupId)).sort((a, b) => a.index - b.index);
+    const rightward = rows.filter((r) => r.index > now.get(r.groupId)).sort((a, b) => b.index - a.index);
+    let failed = 0;
+    for (const row of leftward.concat(rightward)) {
+      await chrome.tabGroups.move(row.groupId, { index: row.index }).catch(() => { failed += 1; });
+    }
+    return { restored: rows.length - failed, failed };
+  });
+}
+
 const FEATURES = {
+  placeGroups: (m) => placeGroups(m.where === 'last' ? 'last' : 'first'),
+  restoreGroups: (m) => restoreGroups(m.previous),
   addToGroup: (m) => addToGroup(m),
   undoAddToGroup: (m) => undoAddToGroup(m.previous),
   pageMarkdown: (m) => pageMarkdown(m.tabId),
