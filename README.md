@@ -1,266 +1,221 @@
 # Tab Haven
 
-A Chrome extension for people who keep every tab open.
+*A Chrome extension for people who keep every tab open, and have their reasons.*
 
-## The problem
+## Confessions of a tab keeper
 
-Over a couple of weeks I collect dozens, sometimes hundreds, of tabs. I'm too lazy to close them because I might need them. Bookmarks don't help: I never look at mine, and some of them are a dozen years old.
+It starts innocently. One tab for the thing I'm doing. Another for the thing that explains the thing. A recipe. A flight. An article that looks important and about forty minutes long.
 
-So the tab strip becomes the to-read list, the to-do list and the memory of what I was doing. That works badly:
+Two weeks later there are dozens of them, sometimes hundreds, each squeezed down to a sliver wide enough for an icon and a faint sense of guilt.
 
-- Tabs shrink to favicons, and finding one means clicking through them.
-- The same page gets opened again and again because the first copy is lost.
-- Chrome keeps using memory for pages I haven't looked at in days.
-- Closing tabs means deciding about each one, so I don't.
+I could close them. But I might need them, and I am, to be frank, too lazy to go through and decide.
 
-## The approach
+"Use bookmarks," says a reasonable person. I have bookmarks. Some of them are a dozen years old. I never look at them. A bookmark is where a link goes to be forgotten with dignity.
 
-Tab Haven doesn't ask you to tidy up or file anything. It makes a large pile of tabs searchable, sortable and cheap to keep.
+So the tab strip ends up as my to-read list, my to-do list and my memory, a job it was never interviewed for. I click through identical icons hunting for one page. I give up and open it again. Now there are two. Meanwhile Chrome is holding memory for a page I last saw some Tuesday ago.
 
-| If you think... | Do this |
-|-----------------|---------|
-| "I know I have it open somewhere." | Search by title, URL or website and click the result to jump there. |
-| "I might need it, so I can't close it." | Put it to sleep. It stays in the tab strip, Chrome frees its memory, and it reloads when you return. |
-| "I'm sure I opened this five times." | Close duplicates, keeping one copy of each. |
-| "These all belong together." | Group by website, type, age or title, or save a rule that does it for you. |
-| "What have I not touched in weeks?" | Triage the ten stalest tabs, or sort by last accessed. |
-| "I want it gone but not lost." | Archive it, or snooze it until later. |
-| "I don't want to think about it." | Turn on auto-sleep and auto-archive. |
+Tab Haven is my peace treaty with the pile. It won't lecture you or ask you to build a filing system. It helps you **find** things, lets you **keep** them without keeping them open, and tidies up while you pretend not to notice.
 
-## A five-minute cleanup
+| The voice in your head | What to tell it |
+|------------------------|-----------------|
+| "It's open somewhere, I swear." | [Search for it.](#chapter-3-where-on-earth-is-that-page) |
+| "I can't close it. I might need it." | [Put it to sleep, or archive it.](#chapter-2-letting-go-without-letting-go) |
+| "Didn't I already open this? Four times?" | [Close the duplicates.](#chapter-5-attack-of-the-clones) |
+| "These all belong together." | [Group them.](#chapter-4-herding) |
+| "I'd like this to be someone else's problem." | [Turn on the automatic bits.](#chapter-2-letting-go-without-letting-go) |
 
-1. Open the dashboard with `Alt+Shift+D`.
-2. Press **Close duplicates**. This is usually the easiest win.
-3. Sort by **Last accessed** and switch the direction to **Oldest**.
-4. Select the stale tabs. **Archive** the ones you might need and **Close** the ones you won't.
-5. Press **Group by: Website** on what's left, then **Sort tabs within groups**.
-6. Turn on **Auto-sleep** so the pile stays cheap from now on.
+## Chapter 1: Moving in
 
-Once that's comfortable, try **Library > Triage** for a few minutes now and then, and preview **auto-archive**.
+Tab Haven isn't on the Chrome Web Store, so you let it in through the side door:
 
-## Contents
-
-- [Install](#install)
-- [Where things are](#where-things-are)
-- [Keeping tabs without keeping them open](#keeping-tabs-without-keeping-them-open)
-- [Finding things](#finding-things)
-- [Grouping and sorting](#grouping-and-sorting)
-- [Duplicates](#duplicates)
-- [Export and backup](#export-and-backup)
-- [Bookmarks](#bookmarks)
-- [Memory column (optional)](#memory-column-optional)
-- [Keyboard shortcuts](#keyboard-shortcuts)
-- [Permissions and privacy](#permissions-and-privacy)
-- [Limits](#limits)
-- [Development](#development)
-
-## Install
-
-Tab Haven is not on the Chrome Web Store. Load it from source:
-
-1. Clone the repository: `git clone https://github.com/nyimbi/tab-haven.git`
+1. `git clone https://github.com/nyimbi/tab-haven.git`
 2. Open `chrome://extensions`.
-3. Turn on **Developer mode**.
-4. Press **Load unpacked** and select the `tab-haven` folder.
+3. Switch on **Developer mode**.
+4. Press **Load unpacked** and pick the `tab-haven` folder.
 
-There is no build step. Chrome 121 or later is required. To update, run `git pull` and press the reload button on Tab Haven's card in `chrome://extensions`.
+That's the whole ceremony. There's no build step, and you need Chrome 121 or later. To update, run `git pull` and press the reload button on Tab Haven's card.
 
-## Where things are
+### The tour
 
-| Place | Open it with | What's there |
-|-------|--------------|--------------|
-| **Popup** | `Alt+Shift+T` or the toolbar icon | Search; sleep inactive tabs in this window; group by domain; close duplicates; archive this tab; open the side panel or Library |
-| **Dashboard** | `Alt+Shift+D` | A table of every tab, bulk actions, groups, export and settings for rules and duplicates |
-| **Side panel** | **Side panel** in the popup | Search, your groups, and a note, archive and snooze box for the current tab |
-| **Library** | **Library** in the popup or dashboard | Search, archive, triage, snoozed tabs, snapshots, bookmarks and settings |
-| **Address bar** | Type `th`, then a space | Search everything |
+| Room | How to get in | What happens there |
+|------|---------------|--------------------|
+| **Popup** | `Alt+Shift+T` or the toolbar icon | Quick search, sleep this window's idle tabs, group by domain, close duplicates, archive this tab |
+| **Dashboard** | `Alt+Shift+D` | Every tab you own, in one honest and slightly alarming table |
+| **Side panel** | **Side panel** in the popup | Search, your groups, and a note box that sits beside the page |
+| **Library** | **Library** in the popup or dashboard | The archive, triage, snoozed tabs, snapshots, bookmarks, settings |
+| **Address bar** | Type `th`, then a space | Search everything without opening anything |
 
-### The dashboard table
+The dashboard table tells you each tab's website, window, when you last visited, when it was first seen and what it's up to (active, pinned, noisy, asleep, grouped or duplicated). Press `/` to search it and `Esc` to clear. You can sort and filter it any way you like without disturbing a single real tab. Tick some rows and you can archive, snooze, annotate, export, sleep, ungroup or close them. Closing more than one gets you a polite "are you sure?"
 
-Each row shows the website, window number, last access, first time seen and status (active, pinned, audible, sleeping, grouped, duplicate).
+If you keep your tabs down the side of the window, carry on. Tab Haven cares about tabs, groups and windows, not where Chrome draws them. A sorted group simply reads top to bottom. (The automated tests use tabs along the top.)
 
-- **Search** filters as you type. Press `/` to focus it and `Esc` to clear it.
-- **Sort** by last accessed, first seen, website, title, window, status or duplicate count. This changes the table only; see [Grouping and sorting](#grouping-and-sorting) to move tabs.
-- **Filter** to duplicates, sleeping, audible, pinned, grouped or plain tabs.
-- **Select** rows, then archive, snooze, add a note, export, sleep, ungroup or close. Closing more than one asks first.
+### Your first five minutes
 
-### Tabs down the side
+1. Open the dashboard.
+2. Press **Close duplicates**. Enjoy the cheapest victory available.
+3. Sort by **Last accessed**, flip the direction to **Oldest**, and meet the ancients.
+4. Select them. **Archive** the maybes and **Close** the what-was-I-thinkings.
+5. Press **Group by: Website** on the survivors.
+6. Switch on **Auto-sleep** and go make tea.
 
-Tab Haven works with tabs, groups and windows, so it doesn't depend on where Chrome draws the tab strip. With a vertical strip, a sorted group reads top to bottom. The browser tests use the default horizontal layout.
+## Chapter 2: Letting go without letting go
 
-## Keeping tabs without keeping them open
+Here's the trick that makes everything else work: a tab doesn't have to be open for you to keep it.
 
-### Sleep
+### Sleep: the nap
 
-Sleep uses Chrome's tab discarding. The tab keeps its place, title and icon. It reloads when you click it, so anything typed into a form and not submitted may be lost.
+Sleeping a tab frees its memory but leaves it in its place, title and icon intact. Click it and it wakes up by reloading. Be warned that a half-typed form may not survive the nap.
 
-**Auto-sleep** discards tabs you haven't used for a set number of minutes (60 by default). It skips active, pinned, audible and loading tabs, and Chrome's internal pages.
+**Auto-sleep** does this for tabs you've ignored for a while (60 minutes unless you say otherwise). It leaves alone the active tab, pinned tabs, tabs making noise, tabs still loading and Chrome's own pages.
 
-### Archive
+### Archive: the attic
 
-**Archive** closes a tab and keeps its title, address, tab group, window, dates and note on your machine. Find it under **Library**, where one click reopens it, in its old window if that window still exists. The dashboard and Library offer **Undo** straight after. Only web and file pages can be archived.
+**Archive** closes the tab and writes down everything worth knowing: title, address, group, window, dates and any note. It stays on your machine, in the **Library**, where one click brings it back, to its old window if that window still exists. Changed your mind two seconds later? The dashboard and Library offer **Undo**. Only web pages and files can go in the attic.
 
-**Auto-archive** (off by default, in **Library > Settings**) archives tabs unused for 14 days, or whatever you set. It skips active, pinned and audible tabs, your excluded domains, and the last tab in a window. Press **Preview** before turning it on. The **Archive** page shows what moved this week, with undo.
+**Auto-archive** is the attic with legs. It's off until you ask for it in **Library > Settings**. Then tabs unused for 14 days (or your own number) quietly move up there. It never takes the active tab, pinned or noisy tabs, sites you've excluded, or the last tab in a window. Press **Preview** first to see who's about to be evicted. The **Archive** page shows what moved this week, and lets you take it back.
 
-### Notes and snooze
+### Notes and snooze: messages to your future self
 
-Add a note from the dashboard or side panel to record why you kept a page. Snoozing closes a tab and reopens it in 3 hours, tomorrow, Monday or in a week. If Chrome is closed then, it returns the next time Chrome runs.
+Ever stare at a tab and wonder what past you was up to? Leave a note, from the dashboard or side panel.
 
-### Triage
+Or **snooze** it. The tab vanishes and returns in 3 hours, tomorrow, on Monday or in a week. If Chrome is closed when the moment arrives, the tab waits and comes back the next time Chrome runs.
 
-**Library > Triage** shows the ten tabs you have left longest, one at a time. `K` keeps (it won't be offered again for a week), `A` archives, `C` closes, `J` jumps to it.
+### Triage: speed dating for old tabs
 
-### Snapshots
+**Library > Triage** presents the ten tabs you've neglected longest, one at a time. Press `K` to keep (it won't pester you again for a week), `A` to archive, `C` to close or `J` to go and look. It's oddly satisfying.
 
-Tab Haven saves your open windows once a day and before it closes five or more tabs, keeping the last 30. **Reopen** opens a snapshot in new windows and leaves your current tabs alone.
+### Snapshots: the safety net
 
-## Finding things
+Once a day, and before it closes five or more tabs at a go, Tab Haven takes a picture of your open windows. It keeps the last 30. **Reopen** brings one back in new windows without touching what you have open now.
 
-### Search everything
+## Chapter 3: Where on earth is that page?
 
-One box searches open tabs, the archive, snoozed tabs and notes. It is in the popup, the side panel and the Library. In the address bar, type `th`, then a space. Press **Include history** or **Include bookmarks** in the Library to add those; Chrome asks for permission.
+One search box looks through open tabs, the archive, snoozed tabs and your notes. You'll find it in the popup, side panel and Library, or type `th` and a space in the address bar. If you want your browsing history and bookmarks searched too, press **Include history** or **Include bookmarks** in the Library and say yes when Chrome asks.
 
-### Search inside page text
+### Searching inside pages
 
-Off by default. When on, Tab Haven saves up to 10,000 characters of each page you load, on your machine, so you can search for words in an article. It needs access to all websites. Mail and Google sign-in pages are excluded to start with; **add your bank, health and work sites**. Turning it off deletes the saved text.
+Sometimes all you remember is that the article mentioned pangolins. Switch on page text search and Tab Haven saves up to 10,000 characters of each page you load, on your machine, so the pangolin can be found.
 
-### Already open
+It's off by default because it's nosy: it needs access to all websites. Mail and Google sign-in pages are excluded from the start. **Add your bank, health and work sites to that list.** Switching the feature off deletes the saved text.
 
-When you open a page that is already open elsewhere, the toolbar icon shows `dup` on that tab. The popup and side panel offer to jump to the first copy and close the new one.
+### "You've already got one of those"
 
-## Grouping and sorting
+Open a page that's already open elsewhere and the toolbar icon shows `dup` while you're on it. The popup and side panel offer to take you to the original and close the newcomer.
+
+## Chapter 4: Herding
+
+Tab Haven uses Chrome's real tab groups, the coloured, collapsible ones in your tab strip. A new group needs at least two tabs, and pinned tabs are above all this.
 
 ### Group by
 
-**Group by** puts the selected tabs (or all of them) into native Chrome tab groups by website, type, age or the start of the title. A group needs at least two tabs. Pinned tabs are left alone.
+One button, instant order: group the selected tabs (or the lot) by website, type, age or the start of the title. Be aware that it will happily rearrange groups you made by hand.
 
-### Group rules
+### Group rules: teach it once
 
-Save a pattern once and Tab Haven groups matching tabs for you.
+Write a rule and stop sorting the same things forever.
 
-| Match | Example pattern | Catches |
-|-------|-----------------|---------|
-| Title contains | `invoice` | Any title with "invoice" in it |
+| Match | Try this | And you'll catch |
+|-------|----------|------------------|
+| Title contains | `invoice` | Anything with "invoice" in the title |
 | Title regex | `PROJ-\d+` | Ticket numbers |
 | URL contains | `/pull/` | Pull requests |
-| URL regex | `docs\.(python\|rust-lang)\.org` | Two documentation sites |
+| URL regex | `docs\.(python\|rust-lang)\.org` | Two sets of documentation |
 | Domain | `github.com` | GitHub and its subdomains |
 
-- Matching ignores case.
-- The first matching rule wins. Use the arrow button to reorder.
-- If you leave the group name empty, a domain rule names the group after the website. Other rules use the pattern.
-- **Apply now** runs all enabled rules on the selected tabs, or on every tab if none are selected.
-- A rule marked **Auto** also runs as pages load. It only moves tabs that aren't in a group, so your manual grouping stays put.
-- A new group needs two matching tabs in the same window. After that, single matches join it.
+Capital letters don't matter. When two rules want the same tab, the one higher up wins, and the arrow button settles arguments. Leave the group name blank and a domain rule names the group after the website, while other rules use the pattern.
 
-### Group by topic
+**Apply now** runs your rules on the selected tabs, or on everything. A rule marked **Auto** also catches pages as they load, but only ungrouped ones, so it won't undo your handiwork. Once a group exists, even a lone newcomer can join it.
 
-**Group by topic** on the dashboard asks Chrome's built-in model to suggest groups by subject. It takes your selected tabs, or else all tabs that aren't pinned or already grouped. You see the suggestions first, and can ungroup them afterwards. The model runs inside Chrome on your machine, so nothing is shipped with the extension and tab titles aren't sent anywhere. Chrome offers it only on [capable desktop machines](https://developer.chrome.com/docs/ai/prompt-api) (about 22 GB of free disk, and a good GPU or 16 GB of RAM) and downloads it the first time.
+### Group by topic: ask the robot
 
-### Sort within groups
+**Group by topic** asks Chrome's built-in model to sort your tabs by subject. It looks at your selected tabs, or else everything that isn't pinned or grouped. It only suggests: you tick what you like, and can ungroup the results afterwards. The model runs inside Chrome, so your tab titles stay home and the extension ships no model of its own.
 
-Press **Sort tabs within groups** on the dashboard, pick one group or all of them, and an order: title, website, recently used, longest unused, newest or oldest. The tabs move in your tab strip while each group stays where it is. **Undo** restores the previous order. The side panel has the same choices on each group.
+The catch: Chrome only offers it to [fairly capable computers](https://developer.chrome.com/docs/ai/prompt-api) (about 22 GB of free disk, plus a good GPU or 16 GB of RAM), and downloads it on first use.
 
-## Duplicates
+### Sorting inside a group
 
-Two tabs are duplicates when their URLs match after cleanup: tracking parameters (`utm_*`, `fbclid`, `gclid` and similar) are removed, `www.` and parameter order are ignored, and so is the `#fragment`.
+Press **Sort tabs within groups**, choose one group or all of them, and pick an order: title, website, recently used, longest unused, newest or oldest. The tabs shuffle in your actual tab strip while the groups stay put. **Undo** puts them back. The side panel offers the same orders on each group.
 
-When closing them you choose which copy survives: the most recent, the oldest, or the pinned or active one. Active and pinned tabs are never closed. If you have tabs selected, only those are considered.
+## Chapter 5: Attack of the clones
 
-### Whitelist
+Tab Haven knows that two addresses can be the same page in a false moustache. It ignores tracking junk (`utm_*`, `fbclid`, `gclid` and friends), `www.`, the order of the parameters and the `#fragment`.
 
-Some sites are meant to be open twice, or use the `#fragment` to tell pages apart. Add a domain under **Duplicate whitelist**, or select some tabs and press **Add domains of selected tabs**. Tabs on that domain and its subdomains are then never counted or closed as duplicates.
+When you close duplicates you choose the survivor: the most recent, the oldest, or the pinned or active one. Active and pinned tabs are never closed. Select some tabs first and only those are judged.
 
-## Export and backup
+Some sites are *meant* to be open twice, or use the `#fragment` to tell pages apart. Put them on the **Duplicate whitelist** and they're left in peace, subdomains and all.
 
-### Export links
+## Chapter 6: Taking it with you
 
-Press **Export links** on the dashboard and choose all tabs, the selected ones, the ones shown, or one group. **Copy** puts them on the clipboard; **Download** saves a file. Pick links only (one address per line), Markdown or JSON. The side panel can copy or save each group, and the Library exports the archive.
+**Export links** hands you the addresses of all your tabs, the selected ones, the ones currently shown or a single group. Take them as a plain list, Markdown or JSON, copied to the clipboard or saved to a file. The side panel can copy or save any group, and the Library can export the archive.
 
-### Backup
+For the whole household, **Library > Settings > Backup** saves your settings, archive, notes and snoozed tabs to one file and reads it back. Importing a file never switches on page text search, auto-archive or memory measurement behind your back.
 
-**Settings > Backup** saves your settings, archive, notes and snoozed tabs to a file and imports it again. An import never turns on page text, auto-archive or memory measurement.
+## Chapter 7: The bookmark excavation
 
-## Bookmarks
+Remember those bookmarks old enough to have opinions about the previous decade? Go to **Library > Bookmarks**. It asks for bookmark access first. Before your first big dig, export your bookmarks from Chrome's Bookmark manager. Archaeologists take photos too.
 
-All of this is under **Library > Bookmarks** and asks for bookmark access first. Export your bookmarks from Chrome's Bookmark manager before your first big change.
+**Cleanup** finds extra copies, and bookmarks older than however many years you choose. **Move selected to archive** takes them out of Chrome and keeps them in the attic, and **Undo** puts them back in their folders. **Check listed links** visits up to 500 of them, without cookies, and reports the ones that look dead. It skips addresses on your private network, going by the name and number, though a public site could still redirect to one.
 
-### Cleanup
+**The organizer** lets you browse and search the folder tree. It can also:
 
-It finds extra copies and bookmarks older than a number of years you choose. **Move selected to archive** removes them from Chrome and keeps them in the archive; **Undo** recreates them in their folders.
+- file bookmarks into folders under **Other bookmarks**, using your group rules
+- find folders with nothing in them
+- merge same-named folders sitting side by side into the fullest one
 
-**Check listed links** contacts up to 500 listed addresses, without cookies, and shows those that look dead or unreachable. It skips private network addresses by name and address pattern, though a public site could still redirect to one.
+You always see the list before anything moves, and nothing happens until you press **Apply ticked**. **Undo** walks back the last ten changes, newest first. Chrome's top-level folders, managed folders and the mirror folder are off limits.
 
-### Mirror
+**The mirror** is for people who like a spare. It's off by default. Switch it on and every archived tab is also copied into a **Tab Haven** bookmark folder, filed by group or month. The copies sync wherever your bookmarks do (yes, your phone) and survive removing the extension. Restore or delete an archived tab and its copy goes too, unless you've moved it elsewhere. Notes and dates stay behind in the archive. Switching the mirror off leaves the copies where they are.
 
-Off by default. When on, each archived tab is also copied into a **Tab Haven** folder in your bookmarks, filed by tab group or month. The copies sync wherever your bookmarks sync, to your phone too, and stay if you remove the extension. Restoring or deleting an archived tab removes its copy, unless you've moved the copy out of that folder. Notes, dates and undo details stay in the archive. Turning the mirror off leaves existing copies.
+## Appendix A: How heavy is that tab?
 
-### Organizer
+Chrome won't casually tell an extension how much memory a tab uses. The nearest thing needs the `debugger` permission, which is powerful enough to inspect and control pages. So it's absent unless you go and fetch it, and Chrome won't let an extension ask for it mid-flight:
 
-- **Browse** the folder tree, or search it by title, address or folder name.
-- **File by group rules** moves matching bookmarks into folders under **Other bookmarks**, named after each rule's group. It uses the rules you saved on the dashboard.
-- **Find empty folders** lists folders with no bookmarks anywhere inside.
-- **Find duplicate folders** lists folders with the same name side by side and merges them into the fullest one.
+1. Run `npm run memory:on` and reload the extension.
+2. On the dashboard, open **Memory (debugger, opt-in)** and tick **Show JS heap column**.
 
-Each one shows a list first, and nothing changes until you press **Apply ticked**. **Undo** reverses the last ten changes, newest first. Chrome's own top-level folders, managed folders and the mirror folder are left alone.
+Select tabs, press **Measure selected**, then sort by **JS heap**. When you're done, `npm run memory:off` takes the permission away.
 
-## Memory column (optional)
+Treat the numbers as clues. They count JavaScript memory only, not images or graphics. Tabs from one website may be sharing a figure, so don't add them up. Chrome shows a debugging banner while measuring. Sleeping tabs aren't measured, and internal pages or tabs already being debugged may show `n/a`.
 
-This is off by default, and the shipped manifest doesn't request the `debugger` permission. Chrome doesn't allow that permission to be requested at runtime, so opting in takes two steps:
+## Appendix B: secret handshakes
 
-1. Run `npm run memory:on`, then reload the extension in `chrome://extensions`.
-2. In the dashboard, open **Memory (debugger, opt-in)** and tick **Show JS heap column**.
+| Keys | What they do |
+|------|--------------|
+| `Alt+Shift+T` | Popup |
+| `Alt+Shift+D` | Dashboard |
+| `Alt+Shift+S` | Sleep idle tabs in this window |
+| `th` + space | Search from the address bar |
+| `K` `A` `C` `J` | Triage verdicts |
+| `/` and `Esc` | Search the dashboard, then clear it |
 
-Select tabs and press **Measure selected**. You can then sort by **JS heap**. `npm run memory:off` removes the permission again.
+Change the first three at `chrome://extensions/shortcuts`. You can give the Library a shortcut there too.
 
-Read the numbers with care:
+## Appendix C: What it's allowed to do
 
-- They are JavaScript heap, not total tab memory. Images and GPU memory aren't counted.
-- Treat tabs from the same website as possibly sharing a figure, and don't add the column up.
-- Chrome shows a debugging banner while the extension is attached.
-- Sleeping tabs aren't measured. Internal pages, and tabs that already have a debugger attached, may show `n/a`.
-
-The `debugger` permission is powerful: it lets an extension inspect and control pages. Leave it off unless you want this column.
-
-## Keyboard shortcuts
-
-| Keys | Action |
-|------|--------|
-| `Alt+Shift+T` | Open the popup |
-| `Alt+Shift+D` | Open the dashboard |
-| `Alt+Shift+S` | Sleep inactive tabs in the current window |
-| `th` + space in the address bar | Search everything |
-| `K` `A` `C` `J` | Triage choices |
-| `/` and `Esc` | Focus and clear the dashboard search |
-
-Change the first three at `chrome://extensions/shortcuts`, where you can also give the Library its own shortcut.
-
-## Permissions and privacy
-
-| Permission | Why |
-|------------|-----|
-| `tabs` | Read titles and URLs, focus, close, sleep and reopen tabs |
-| `tabGroups` | Create and name groups |
-| `storage`, `unlimitedStorage` | Keep settings and the archive on your machine |
+| Permission | Why it wants it |
+|------------|-----------------|
+| `tabs` | To read titles and addresses, and to focus, close, sleep and reopen tabs |
+| `tabGroups` | To create and name groups |
+| `storage`, `unlimitedStorage` | To keep your settings and archive on your machine |
 | `alarms` | Auto-sleep, auto-archive, snooze and snapshots |
-| `sidePanel` | Show the side panel |
-| `history`, `bookmarks` | Optional: search them, and mirror, clean up and organize bookmarks |
-| `scripting` and website access | Optional: page text search. Website access alone is used for link checks |
-| `debugger` | Only after you opt in to the memory column |
+| `sidePanel` | The side panel |
+| `history`, `bookmarks` | Optional: searching them, and mirroring, cleaning and organizing bookmarks |
+| `scripting` and website access | Optional: page text search. Website access on its own is for link checks |
+| `debugger` | Only if you opt in to memory measurement |
 
-There are no analytics or servers, and the extension doesn't send your tab list anywhere. It makes network requests only to show favicons from the address Chrome reports, and to check links when you ask.
+No analytics, no servers, and your tab list isn't sent anywhere. The only network requests it makes are to show favicons from the address Chrome reports, and to check links when you ask.
 
-Everything is stored in your Chrome profile, unencrypted. **Removing the extension deletes the archive**, so export a backup first. Incognito tabs are never archived, snapshotted or indexed.
+Everything lives unencrypted in your Chrome profile. **Remove the extension and the archive goes with it**, so back up first. Incognito tabs are never archived, snapshotted or indexed.
 
-## Limits
+## Appendix D: The fine print, cheerfully
 
-- **Close still means close.** Use **Archive** for anything you might want. Snapshots are a safety net, not a history.
-- **The archive doesn't sync.** The bookmark mirror syncs links only; move everything else with a backup file.
-- **No CPU or total memory figures.** Chrome's tab APIs don't expose them.
-- **Ages are matched by address.** Two tabs on the same page share a first-seen date.
-- **Topic grouping depends on your machine.** Where Chrome's built-in model is unavailable, the button says so. It has been tested with a stand-in model only.
+- Close still means close. If there's any doubt, archive. Snapshots are a net, not a time machine.
+- The archive doesn't travel. The mirror syncs links, and everything else moves by backup file.
+- There are no CPU or total memory figures, because Chrome's tab APIs don't share them.
+- Age belongs to the page, so two tabs showing the same address share a first-seen date.
+- The robot is unproven. Topic grouping has only been tested with a stand-in model, and where Chrome's model is unavailable the button tells you.
 
-## Development
+## For tinkerers
 
 ```sh
 npm test                 # logic checks
@@ -268,23 +223,22 @@ npm run test:browser     # real browser; needs Python playwright and its Chromiu
 npm run package          # Web Store zip in dist/, without the debugger option
 ```
 
-The logic checks cover URL cleanup, duplicates, rules, ages, auto-archive choices, search ranking, snooze times, ordering, export and import, bookmarks, packaging and the permission toggle. They fail if `manifest.json` still has `debugger` in it, so run `npm run memory:off` before committing.
+The logic checks cover address cleanup, duplicates, rules, ages, auto-archive choices, search ranking, snooze times, ordering, export and import, bookmarks, packaging and the permission toggle. They fail if `manifest.json` still has `debugger` in it, so run `npm run memory:off` before committing.
 
-The browser test can't accept permission prompts or type in the address bar, and doesn't wait for the hourly or daily timers. Check those by hand.
+The browser test can't accept permission prompts or type in the address bar, and it doesn't wait around for hourly or daily timers. Those need a human.
 
-| File | Contents |
-|------|----------|
-| `shared.js`, `core.js` | Pure logic used by every surface and by the tests |
-| `features.js`, `db.js` | Archive, search, snooze, snapshots and the opt-in features; local database |
-| `export-ui.js`, `topics-ui.js`, `sort-ui.js` | Link export, topic grouping and group sorting panels |
-| `organizer.js`, `bookmarks-ui.js` | Bookmark mirror, organizer and folder browser |
-| `library.*`, `sidepanel.*` | Library page and side panel |
+| File | What's inside |
+|------|---------------|
+| `shared.js`, `core.js` | Pure logic used everywhere, including the tests |
 | `background.js` | Service worker: tab actions, auto-sleep, rules, memory readings |
-| `dashboard.*` | Full-page table |
-| `popup.*` | Toolbar popup |
+| `features.js`, `db.js` | Archive, search, snooze, snapshots, opt-in features and the local database |
+| `organizer.js`, `bookmarks-ui.js` | Bookmark mirror, organizer and folder browser |
+| `dashboard.*`, `popup.*` | The big table and the little window |
+| `export-ui.js`, `topics-ui.js`, `sort-ui.js` | Export, topic grouping and sorting panels |
+| `library.*`, `sidepanel.*` | Library and side panel |
 | `tools/memory-permission.js` | Adds or removes the `debugger` permission |
-| `docs/research/`, `sources/` | Decisions and archived references |
+| `docs/research/`, `sources/` | Why things are the way they are |
 
 ## License
 
-[MIT](LICENSE). Quoted third-party material in `sources/` keeps its own license, noted in the excerpt file.
+[MIT](LICENSE). Take it, tweak it, keep as many tabs open as you like. Quoted third-party material in `sources/` keeps its own license, noted in the excerpt files.
