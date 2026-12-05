@@ -649,6 +649,16 @@ function addToGroup(msg) {
   });
 }
 
+// Folds whole groups into one, which keeps its name, colour and window. Members are read
+// here so that tabs hidden from the dashboard come along too.
+async function mergeGroups(msg) {
+  const sources = new Set((msg.groupIds || []).filter((id) => id !== msg.intoId));
+  const tabIds = (await chrome.tabs.query({ windowType: 'normal' })).filter((t) => sources.has(t.groupId)).map((t) => t.id);
+  if (tabIds.length === 0) return { error: 'Choose at least two groups to merge.' };
+  const r = await addToGroup({ tabIds, groupId: msg.intoId });
+  return r.error ? r : { ...r, merged: sources.size + 1 };
+}
+
 // Puts each tab back in its window, position and group.
 function undoAddToGroup(previous) {
   return enqueueRuleWork(async () => {
@@ -759,6 +769,7 @@ const FEATURES = {
   placeGroups: (m) => placeGroups(m.where === 'last' ? 'last' : 'first'),
   restoreGroups: (m) => restoreGroups(m.previous),
   addToGroup: (m) => addToGroup(m),
+  mergeGroups: (m) => mergeGroups(m),
   undoAddToGroup: (m) => undoAddToGroup(m.previous),
   pageMarkdown: (m) => pageMarkdown(m.tabId),
   sortGroups: (m) => sortGroups(m.groupIds, m.how),

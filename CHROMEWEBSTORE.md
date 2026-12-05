@@ -21,7 +21,7 @@ FIND
 Search every open tab across all windows, along with your archive and, if you allow it, your history, bookmarks and the text of your pages.
 
 TIDY
-Group tabs by website, by your own rules or by hand. Sort inside groups, put groups first or last, and fold or unfold them all at once. Find duplicate pages and close the extras.
+Group tabs by website, by your own rules or by hand. Sort inside groups, merge groups, put groups first or last, and fold or unfold them all at once. Find duplicate pages and close the extras.
 
 LET GO SAFELY
 Archive tabs instead of losing them (Alt+Shift+A archives the tab you are on and moves to the next), snooze them until later, put idle ones to sleep, and take snapshots of your windows. A triage mode walks you through the tabs you have ignored longest.
@@ -131,7 +131,7 @@ The script refuses to upload with uncommitted changes, failing tests, a version 
 
 | Version | Date | Changes | Status |
 |---------|------|---------|--------|
-| 0.7.0 | 2026-12-05 | First store package; right-click actions on tabs; shortcut to archive and move on | Draft |
+| 0.7.0 | 2026-12-05 | First store package; right-click actions on tabs; shortcut to archive and move on; merge tab groups | Draft |
 
 ## Review notes
 

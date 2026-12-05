@@ -130,12 +130,23 @@ async function groupSite(tab) {
   return !(await addToGroup({ tabIds: ids, name: domain })).error;
 }
 
+// A menu cannot offer an undo, so the windows are snapshotted before their groups are merged.
+async function mergeHere(tab) {
+  if (tab.groupId === -1) return false;
+  const groupIds = (await chrome.tabGroups.query({ windowId: tab.windowId })).map((g) => g.id);
+  if (groupIds.length < 2) return false;
+  await takeSnapshot('manual');
+  return !(await mergeGroups({ intoId: tab.groupId, groupIds })).error;
+}
+
 async function runMenu(info, tab) {
   const raw = String(info.menuItemId);
   const onStrip = raw.startsWith('tab-');
   const [command, arg] = (onStrip ? raw.slice(4) : raw).split(':');
   const targets = onStrip ? await stripTargets(tab) : [tab.id];
   switch (command) {
+    case 'merge-here':
+      return flash(tab.id, await mergeHere(tab));
     case 'group-site':
       return flash(tab.id, await groupSite(tab));
     case 'place': {

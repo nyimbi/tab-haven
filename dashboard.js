@@ -153,6 +153,7 @@
     if (n === 0 && $('more-menu').matches(':popover-open')) $('more-menu').hidePopover();
     els.heapMeasure.disabled = n === 0 || !heapOn();
     if (window.ExportUI) window.ExportUI.sync();
+    if (window.GroupUI) window.GroupUI.offerMerge();
     const on = state.visibleTabIds.filter((id) => state.selected.has(id)).length;
     els.checkMaster.checked = on > 0 && on === state.visibleTabIds.length;
     els.checkMaster.indeterminate = on > 0 && !els.checkMaster.checked;
@@ -806,6 +807,7 @@
       state.groups.forEach((g) => list.push({ name: 'Add to group: ' + (g.title || '(unnamed group)'), hint: 'window ' + state.windowNumbers.get(g.windowId), run: addTo(String(g.id)) }));
       [['Archive', 'act-archive'], ['Sleep', 'act-sleep'], ['Close', 'act-close'], ['Add a note', 'act-note'], ['Export links', 'act-export'], ['Save pages as Markdown', 'act-pages'], ['Remove from group', 'act-ungroup']]
         .forEach(([name, id]) => list.push({ name, hint: on, run: () => { target(); press(id)(); } }));
+      if (!$('act-merge').hidden) list.push({ name: 'Merge groups…', hint: on, run: press('act-merge') });
       list.push({ name: 'Clear selection', run: press('select-none') });
     }
     list.push({ name: 'Select all shown', run: press('select-all') });

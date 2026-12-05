@@ -991,6 +991,53 @@ async def check_group_placing(b: Browser, base: str) -> None:
 	await b.home.evaluate('w => chrome.windows.remove(w)', win)
 
 
+async def check_merge_groups(b: Browser, base: str) -> None:
+	make = 'async u => (await chrome.windows.create({url: u})).id'
+	first = await b.home.evaluate(make, [f'{base}?mg={n}' for n in 'abcd'])
+	second = await b.home.evaluate(make, [f'{base}?mg={n}' for n in 'xy'])
+	await b.home.wait_for_timeout(1500)
+	ids = {t['url'].split('mg=')[-1]: t['id'] for t in await b.tabs() if '?mg=' in t['url']}
+	group = 'async ([w, i, title, color]) => { const g = await chrome.tabs.group({tabIds: i, createProperties: {windowId: w}}); await chrome.tabGroups.update(g, {title, color}); return g }'
+	big = await b.home.evaluate(group, [first, [ids['a'], ids['b']], 'Big', 'red'])
+	await b.home.evaluate(group, [first, [ids['c']], 'Small', 'green'])
+	await b.home.evaluate(group, [second, [ids['x']], 'Away', 'blue'])
+
+	async def layout() -> dict:
+		state = await b.send({'type': 'getState'})
+		groups = {g['id']: (g['title'], g['color']) for g in state['groups']}
+		return {t['url'].split('mg=')[-1]: (t['windowId'] == first, groups.get(t['groupId'])) for t in state['tabs'] if '?mg=' in t['url']}
+
+	start = await layout()
+	dash = await b.page('dashboard.html')
+	await dash.wait_for_selector(f'.row-check[data-id="{ids["x"]}"]')
+	await dash.check(f'.row-check[data-id="{ids["a"]}"]')
+	assert await dash.locator('#act-merge').is_hidden()
+	await dash.check(f'.row-check[data-id="{ids["c"]}"]')
+	await dash.check(f'.row-check[data-id="{ids["x"]}"]')
+	await dash.click('#act-merge')
+	assert await dash.eval_on_selector('#merge-into', 's => s.value') == str(big)
+	await dash.click('#merge-dialog button[value="cancel"]')
+	assert await layout() == start
+	await dash.click('#act-merge')
+	await dash.click('#merge-dialog button[value="merge"]')
+	await dash.wait_for_timeout(1500)
+	now = await layout()
+	# b was not ticked and stays; c and x join it, across windows.
+	assert all(now[n] == (True, ('Big', 'red')) for n in 'abcx') and now['d'][1] is None and now['y'][1] is None, now
+	await dash.click('#toast-undo')
+	await dash.wait_for_timeout(2000)
+	assert await layout() == start, f'{await layout()} != {start}'
+
+	before = len(await b.db('snapshots'))
+	await b.worker.evaluate('async t => runMenu({menuItemId: "tab-merge-here"}, await chrome.tabs.get(t))', ids['c'])
+	now = await layout()
+	assert all(now[n] == (True, ('Small', 'green')) for n in 'abc') and now['x'] == start['x'], now
+	assert len(await b.db('snapshots')) == before + 1
+	await dash.close()
+	for w in (first, second):
+		await b.home.evaluate('w => chrome.windows.remove(w)', w)
+
+
 async def check_archive_shortcut(b: Browser, base: str) -> None:
 	# The key press itself cannot be automated; the command's handler is called directly.
 	keys = {c['name']: c['shortcut'] for c in await b.home.evaluate('chrome.commands.getAll()')}
@@ -1138,7 +1185,7 @@ async def main() -> None:
 					checks = [functools.partial(check_groups_and_memory, memory=memory)]
 					if not memory:
 						checks += [check_archive, check_auto_archive_and_triage, check_notes_snooze_nudge_search,
-							check_text_snapshots_bookmarks_backup, check_mirror_and_organizer, check_links_and_topics, check_group_sorting, check_menus, check_page_markdown, check_add_to_group, check_layout, check_group_placing, check_archive_shortcut, check_tab_menu, check_store_build, check_pages, check_updates]
+							check_text_snapshots_bookmarks_backup, check_mirror_and_organizer, check_links_and_topics, check_group_sorting, check_menus, check_page_markdown, check_add_to_group, check_layout, check_group_placing, check_merge_groups, check_archive_shortcut, check_tab_menu, check_store_build, check_pages, check_updates]
 					for check in checks:
 						await check(b, base)
 						print('ok', getattr(check, '__name__', 'groups_and_memory'), 'memory' if memory else '')

@@ -201,3 +201,8 @@ input[type='checkbox'] { width: 15px; height: 15px; cursor: pointer; vertical-al
   .col-check { width: 40px; }
   .col-status { width: 96px; }
 }
+
+/* Scrolling over a modal must not move the page behind it. */
+dialog:modal {
+  overscroll-behavior: contain;
+}

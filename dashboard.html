@@ -126,6 +126,7 @@
   <div class="selection-bar" id="selection-bar" role="toolbar" aria-label="Actions for selected tabs" hidden>
     <span class="selection-count" id="selection-info" aria-live="polite">0 selected</span>
     <select id="act-group" class="select select-small" aria-label="Add selected tabs to a group"></select>
+    <button type="button" id="act-merge" class="btn btn-small" title="Fold the groups of the selected tabs into one" hidden>Merge groups</button>
     <button id="act-archive" class="btn btn-small btn-solid" title="Close and keep in the library">Archive</button>
     <select id="act-snooze" class="select select-small" aria-label="Snooze selected tabs">
       <option value="">Snooze…</option>
@@ -157,6 +158,17 @@
     <ul id="palette-list" role="listbox"></ul>
   </dialog>
 
+    <dialog id="merge-dialog" class="dialog" aria-labelledby="merge-title">
+      <form method="dialog">
+        <h2 id="merge-title">Merge groups</h2>
+        <p id="merge-summary" class="muted"></p>
+        <label class="check-label">Keep the name and colour of <select id="merge-into" class="select select-small" autofocus></select></label>
+        <div class="inline-form">
+          <button class="btn btn-small btn-primary" value="merge">Merge</button>
+          <button class="btn btn-small" value="cancel">Cancel</button>
+        </div>
+      </form>
+    </dialog>
     <dialog id="group-dialog" class="dialog">
       <form method="dialog">
         <label for="group-name">New group name</label>

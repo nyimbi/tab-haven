@@ -128,6 +128,10 @@ Tab Haven uses Chrome's real tab groups, the coloured, collapsible ones in your 
 
 Search for something, say `github`, tick the box at the top of the list, then use **Add to group** in the bar that appears. Pick **New group** to name it and choose a colour, or pick a group you already have. One tab is plenty. If your selection is spread across windows, you choose whether to gather it into one or make a group in each. Adding to an existing group moves tabs to that group's window. **Undo** puts everything back where it was. Pinned tabs stay pinned and are left out.
 
+### Merging: too many herds
+
+Three groups called more or less "work"? Tick the group headings (or any tab in each), then press **Merge groups** in the selection bar. Choose whose name and colour survive; every tab of those groups moves in, including ones you didn't tick, and across windows if need be. **Undo** brings the old groups back. From the tab strip, **Tab groups > Merge this window's groups into this one** does it in one move, taking a snapshot first because a menu has no undo button.
+
 ### Group by
 
 Under **Tools > Group tabs automatically**, one button brings instant order: group the selected tabs (or the lot) by website, type, age or the start of the title. Be aware that it will happily rearrange groups you made by hand.
@@ -164,7 +168,7 @@ Most of this is also a right-click away.
 
 | Right-click | And you can |
 |-------------|-------------|
-| A tab in the tab strip (Chrome 150 or later) | Archive or snooze it, sort its group, gather every tab from the same website into a group, collapse or expand all groups, or move all groups to the start or end. With several tabs highlighted, archive and snooze take the lot |
+| A tab in the tab strip (Chrome 150 or later) | Archive or snooze it, sort its group, gather every tab from the same website into a group, merge the window's other groups into this one (after taking a snapshot), collapse or expand all groups, or move all groups to the start or end. With several tabs highlighted, archive and snooze take the lot |
 | A web page | Save it as Markdown, archive or snooze the tab, sort its group, copy the group's links, collapse or expand every group, allow duplicates of the site, or never auto-archive it |
 | A link | Save it to the archive without even opening it |
 | The Tab Haven toolbar icon | Open the dashboard, Library or side panel, close duplicates, sleep this window's idle tabs, or (under **All tab groups**) collapse or expand every group |

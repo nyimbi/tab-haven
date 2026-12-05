@@ -464,6 +464,7 @@
       ...Object.entries(GROUP_ORDERS).map(([k, v]) => strip('tab-sort:' + k, v, 'tab-sort')),
       strip('tab-groups', 'Tab groups'),
       strip('tab-group-site', 'Group tabs from this website', 'tab-groups'),
+      strip('tab-merge-here', "Merge this window's groups into this one", 'tab-groups'),
       strip('tab-collapse-groups', 'Collapse all', 'tab-groups'),
       strip('tab-expand-groups', 'Expand all', 'tab-groups'),
       strip('tab-place:first', 'Move all groups to the start', 'tab-groups'),
