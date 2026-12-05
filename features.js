@@ -48,11 +48,11 @@ function refreshAges(activatedTabId) {
   });
 }
 
-function markReviewed(tabId) {
+function markReviewed(tabId, undo) {
   return refreshAges().then(() => ageQueue(async () => {
     const tab = await chrome.tabs.get(tabId);
     const rec = await DB.get('ages', TH.urlKey(TH.tabUrl(tab)));
-    if (rec) await DB.put('ages', { ...rec, reviewedAt: Date.now() });
+    if (rec) await DB.put('ages', { ...rec, reviewedAt: undo ? 0 : Date.now() });
     return { ok: true };
   }));
 }
@@ -196,7 +196,15 @@ async function autoArchive(preview) {
 
 async function triage() {
   const ages = await refreshAges();
-  return { tabs: TH.triageQueue(await chrome.tabs.query({ windowType: 'normal' }), { ages, now: Date.now(), sessionStart: await sessionStart() }) };
+  const queue = TH.triageQueue(await chrome.tabs.query({ windowType: 'normal' }), { ages, now: Date.now(), sessionStart: await sessionStart() });
+  const [groups, notes] = await Promise.all([chrome.tabGroups.query({}).catch(() => []), DB.all('notes').then(byKey)]);
+  return {
+    tabs: queue.map((t) => {
+      const group = groups.find((g) => g.id === t.groupId);
+      const note = notes[TH.urlKey(TH.tabUrl(t))];
+      return { ...t, group: group ? { title: group.title || '(unnamed group)', color: group.color } : null, note: note ? note.note : '' };
+    })
+  };
 }
 
 // ---------- notes ----------
@@ -591,6 +599,17 @@ function addToGroup(msg) {
     const wanted = new Set(msg.tabIds || []);
     const all = await chrome.tabs.query({ windowType: 'normal' });
     const groups = await chrome.tabGroups.query({});
+    const snapshot = (list) => list.map((t) => {
+      const g = groups.find((x) => x.id === t.groupId);
+      return { id: t.id, windowId: t.windowId, index: t.index, group: g ? { id: g.id, title: g.title || '', color: g.color, collapsed: g.collapsed } : null };
+    });
+    if (msg.ungroup) {
+      const members = all.filter((t) => wanted.has(t.id) && t.groupId !== -1);
+      if (members.length === 0) return { error: 'None of those tabs are in a group.' };
+      const previous = snapshot(members);
+      await chrome.tabs.ungroup(members.map((t) => t.id));
+      return { grouped: members.length, skipped: wanted.size - members.length, name: '', previous };
+    }
     const target = msg.groupId != null ? groups.find((g) => g.id === msg.groupId) : null;
     if (msg.groupId != null && !target) return { error: 'That group no longer exists.' };
     const name = String(msg.name || '').trim().slice(0, 40);
@@ -603,10 +622,7 @@ function addToGroup(msg) {
     const tabs = all.filter((t) => wanted.has(t.id) && !t.pinned && (!home || t.incognito === home.incognito) &&
       !(target && t.groupId === target.id));
     if (tabs.length === 0) return { error: 'None of the selected tabs can be added. Pinned tabs and tabs already there are left alone.' };
-    const before = tabs.map((t) => {
-      const g = groups.find((x) => x.id === t.groupId);
-      return { id: t.id, windowId: t.windowId, index: t.index, group: g ? { id: g.id, title: g.title || '', color: g.color, collapsed: g.collapsed } : null };
-    });
+    const before = snapshot(tabs);
 
     const buckets = new Map();
     for (const t of tabs) {
@@ -705,7 +721,7 @@ const FEATURES = {
   autoArchivePreview: () => autoArchive(true),
   runAutoArchive: () => autoArchive(false),
   triage: () => triage(),
-  keepTab: (m) => markReviewed(m.tabId),
+  keepTab: (m) => markReviewed(m.tabId, m.undo),
   setNote: (m) => setNote(m.url, m.note),
   snoozeTabs: (m) => snoozeTabs(m.tabIds || [], m.wakeAt),
   wakeSnoozed: (m) => wakeSnoozed((s) => (m.ids || []).includes(s.id)),

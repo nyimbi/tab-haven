@@ -124,7 +124,8 @@ async function getState() {
     hasDebuggerPermission()
   ]);
 
-  const dupMap = TH.computeDuplicateMap(tabs, {
+  // Tab Haven's own pages are hidden by default, so they never count as duplicates.
+  const dupMap = TH.computeDuplicateMap(tabs.filter((t) => !(t.url || '').startsWith(chrome.runtime.getURL(''))), {
     stripHash: cfg.stripHashForDuplicates,
     stripTracking: cfg.stripTrackingForDuplicates,
     whitelist: cfg.dupeWhitelist || []

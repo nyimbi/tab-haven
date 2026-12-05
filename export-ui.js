@@ -67,7 +67,7 @@
       sync();
       $('export-scope').value = scope;
       $('export-panel').open = true;
-      $('export-panel').scrollIntoView({ block: 'center' });
+      $('export-panel').scrollIntoView({ block: 'nearest' });
     }
   };
 })();

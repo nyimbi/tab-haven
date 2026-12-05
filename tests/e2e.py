@@ -107,12 +107,23 @@ class Browser:
 		return [t['id'] for t in await self.tabs() if t['url'] == url][-1]
 
 
+async def tool(dash, section: str) -> None:
+	if not await dash.locator('#tools[open]').count():
+		await dash.click('#tools-open')
+	await dash.click(f'#tools {section} summary' if section.startswith('#') else f'#tools summary:has-text("{section}")')
+
+
+async def more(dash, button: str) -> None:
+	await dash.click('#act-more')
+	await dash.click(button)
+
+
 async def check_groups_and_memory(b: Browser, base: str, memory: bool) -> None:
 	for q in ('a', 'a'):
 		await b.open(f'{base}?{q}')
 	dash = b.home
 	await dash.bring_to_front()
-	await dash.click('text=Group rules')
+	await tool(dash, 'Group rules')
 	await dash.select_option('#rule-match', 'title_regex')
 	await dash.fill('#rule-pattern', '(')
 	await dash.click('#rule-form button[type=submit]')
@@ -139,7 +150,7 @@ async def check_groups_and_memory(b: Browser, base: str, memory: bool) -> None:
 	assert all(t['groupId'] != -1 for t in await b.tabs() if t['url'].startswith(base)), 'auto rule missed'
 	assert (await b.send({'type': 'getState'}))['duplicates']
 	await dash.bring_to_front()
-	await dash.click('text=Duplicate whitelist')
+	await tool(dash, 'Duplicate whitelist')
 	await dash.fill('#white-domain', base)
 	await dash.click('#white-form button[type=submit]')
 	await dash.wait_for_selector('#white-list li')
@@ -189,7 +200,7 @@ async def check_archive(b: Browser, base: str) -> None:
 	await b.home.click('#toast-undo')
 	await b.home.wait_for_timeout(600)
 	assert [t for t in await b.tabs() if t['url'] == base + '?arch2'], 'dashboard undo failed'
-	await b.home.click('#act-export')
+	await tool(b.home, '#export-panel')
 	await b.home.select_option('#export-format', 'json')
 	async with b.home.expect_download() as info:
 		await b.home.click('#export-download')
@@ -396,7 +407,7 @@ async def check_links_and_topics(b: Browser, base: str) -> None:
 	dash = await b.page('dashboard.html')
 	await dash.wait_for_selector(f'.row-check[data-id="{ids[0]}"]')
 	await dash.evaluate('() => { window.copied = ""; navigator.clipboard.writeText = async (t) => { window.copied = t } }')
-	await dash.click('#export-panel summary')
+	await tool(dash, '#export-panel')
 	await dash.click('#export-copy')
 	everything = (await dash.evaluate('window.copied')).split('\n')
 	web = {t['url'] for t in await b.tabs() if t['url'].startswith('http')}
@@ -404,16 +415,17 @@ async def check_links_and_topics(b: Browser, base: str) -> None:
 	await dash.select_option('#export-scope', 'group:Solo')
 	await dash.click('#export-copy')
 	assert await dash.evaluate('window.copied') == f'{base}?topic3'
+	await dash.click('#tools-close')
 	await dash.check(f'.row-check[data-id="{ids[0]}"]')
 	await dash.check(f'.row-check[data-id="{ids[1]}"]')
-	await dash.click('#act-export')
+	await more(dash, '#act-export')
 	await dash.click('#export-copy')
 	assert sorted((await dash.evaluate('window.copied')).split('\n')) == [f'{base}?topic1', f'{base}?topic2']
 	async with dash.expect_download() as info:
 		await dash.click('#export-download')
 	assert (await info.value).suggested_filename == 'tabs.txt'
 
-	await dash.click('#topic-panel summary')
+	await tool(dash, '#topic-panel')
 	await dash.evaluate('() => { delete window.LanguageModel; window.LanguageModel = undefined }')
 	await dash.click('#topic-suggest')
 	assert 'not available' in await dash.inner_text('#topic-status')
@@ -461,7 +473,7 @@ async def check_group_sorting(b: Browser, base: str) -> None:
 	names = lambda s: [n for n, _ in s]
 
 	dash = await b.page('dashboard.html')
-	await dash.click('#sort-panel summary')
+	await tool(dash, '#sort-panel')
 	await dash.select_option('#sort-group', str(first))
 	await dash.select_option('#sort-how', 'title')
 	await dash.click('#sort-apply')
@@ -480,6 +492,8 @@ async def check_group_sorting(b: Browser, base: str) -> None:
 
 	panel = await b.page('sidepanel.html')
 	box = panel.locator('details[data-name="SortMe"]')
+	assert not await box.evaluate('d => d.open'), 'side panel groups should start folded'
+	await box.locator('summary').first.click()
 	await box.locator('[data-sort]').select_option('stale')
 	await panel.wait_for_timeout(800)
 	assert [g for _, g in await strip()] == [g for _, g in start], 'side panel sort broke groups'
@@ -583,7 +597,7 @@ async def check_page_markdown(b: Browser, base: str) -> None:
 	await dash.check(f'.row-check[data-id="{tab}"]')
 	await dash.check(f'.row-check[data-id="{other}"]')
 	async with dash.expect_download() as info:
-		await dash.click('#act-pages')
+		await more(dash, '#act-pages')
 	both = Path(await (await info.value).path()).read_text()
 	assert '## Habits' in both and 'pangolin' in both and '\n---\n' in both
 	internal = [t['id'] for t in await b.tabs() if t['url'].startswith('chrome-extension')][0]
@@ -613,7 +627,6 @@ async def check_add_to_group(b: Browser, base: str) -> None:
 		await dash.bring_to_front()
 		await dash.reload()
 		await dash.wait_for_selector(f'.row-check[data-id="{ids["x"]}"]')
-		await dash.click('#select-none')
 		await dash.wait_for_timeout(300)
 		for n in names:
 			await dash.check(f'.row-check[data-id="{ids[n]}"]')
@@ -627,7 +640,7 @@ async def check_add_to_group(b: Browser, base: str) -> None:
 	await select()
 	await dash.fill('#search', 'gh=')
 	await dash.wait_for_timeout(500)
-	await dash.click('#select-all')
+	await dash.check('#check-master')
 	await dash.wait_for_timeout(300)
 	await dash.select_option('#act-group', 'new')
 	await dash.fill('#group-name', 'GitHub')
@@ -731,6 +744,197 @@ async def check_updates(b: Browser, base: str) -> None:
 	assert missing == [], f'menus gone after reload: {missing}'
 
 
+async def check_layout(b: Browser, base: str) -> None:
+	win = await b.home.evaluate('async u => (await chrome.windows.create({url: u})).id', [f'{base}?ux={n}' for n in ('a', 'b', 'c', 'd', 'twin', 'twin')])
+	await b.home.wait_for_timeout(1500)
+	tabs = [t for t in await b.tabs() if '?ux=' in t['url']]
+	ids = {t['url'].split('ux=')[-1]: t['id'] for t in tabs}
+	make = 'async ([w, i, n, c]) => { const g = await chrome.tabs.group({tabIds: i, createProperties: {windowId: w}}); await chrome.tabGroups.update(g, {title: n, color: c}); return g }'
+	left = await b.home.evaluate(make, [win, [ids['a'], ids['b']], 'Left', 'blue'])
+	right = await b.home.evaluate(make, [win, [ids['c']], 'Right', 'orange'])
+	await b.home.evaluate('() => chrome.storage.local.remove("thWelcomeDone")')
+	dash = await b.page('dashboard.html')
+	await dash.set_viewport_size({'width': 1440, 'height': 900})
+	await dash.evaluate('() => localStorage.clear()')
+	await dash.reload()
+	await dash.wait_for_selector(f'.group-row[data-section="{left}"]')
+	await dash.wait_for_selector('#welcome:not([hidden])')
+	await dash.click('#welcome-dismiss')
+	row = lambda n: f'.tab-row[data-tab-id="{ids[n]}"]'
+	section = lambda n: dash.get_attribute(row(n), 'data-section')
+	group_of = lambda n: b.home.evaluate('async i => (await chrome.tabs.get(i)).groupId', ids[n])
+
+	top = await dash.evaluate('document.querySelector("#tab-body tr").getBoundingClientRect().top')
+	assert top < 200, f'list starts at {top}'
+	assert await dash.evaluate('getComputedStyle(document.querySelector(".table-panel")).overflowY') == 'visible'
+	assert await dash.locator('#selection-bar').is_hidden()
+	assert 'chrome-extension://' not in await dash.inner_text('#tab-body'), 'own pages shown'
+	state = await b.send({'type': 'getState'})
+	assert not [i for d in state['duplicates'] for i in d['tabIds'] if [t for t in state['tabs'] if t['id'] == i][0]['url'].startswith('chrome-extension')]
+	await dash.click('button[popovertarget=view-menu]')
+	await dash.check('#show-own')
+	await dash.wait_for_selector('#tab-body :text("chrome-extension://")')
+	await dash.uncheck('#show-own')
+	await dash.keyboard.press('Escape')
+
+	await dash.set_viewport_size({'width': 700, 'height': 800})
+	await dash.wait_for_timeout(500)
+	wide = await dash.evaluate('[document.querySelector(".tab-table td.col-title").offsetWidth, document.documentElement.scrollWidth]')
+	assert wide[0] > 400 and wide[1] <= 700, f'narrow layout squashed: {wide}'
+	await dash.set_viewport_size({'width': 1440, 'height': 900})
+	await dash.wait_for_timeout(500)
+
+	# Fold, unfold, and drag between groups.
+	await dash.click(f'[data-fold="{left}"]')
+	await dash.wait_for_selector(row('a'), state='detached')
+	await dash.click(f'[data-fold="{left}"]')
+	await dash.wait_for_selector(row('a'))
+	await dash.drag_and_drop(row('d'), f'.group-row[data-section="{right}"]')
+	await dash.wait_for_selector(f'{row("d")}[data-section="{right}"]')
+	assert await group_of('d') == right
+	await dash.click('#toast-undo')
+	await dash.wait_for_selector(f'{row("d")}[data-section="-1"]')
+	assert await group_of('d') == -1
+	await dash.drag_and_drop(row('a'), '.group-row[data-section="-1"]')
+	await dash.wait_for_selector(f'{row("a")}[data-section="-1"]')
+	await dash.click('#toast-undo')
+	await dash.wait_for_selector(f'{row("a")}[data-section="{left}"]')
+
+	# Counts filter, and the duplicate controls appear with their filter.
+	assert await dash.locator('#dupe-bar').is_hidden()
+	await dash.click('[data-filter-pill=duplicate]')
+	await dash.wait_for_selector('#dupe-bar:not([hidden])')
+	await dash.wait_for_timeout(300)
+	counted, listed = int(await dash.inner_text('#count-duplicate')), await dash.locator('.tab-row').count()
+	assert counted == listed >= 2, (counted, listed)
+	await dash.click('[data-filter-pill=all]')
+	await dash.wait_for_selector(row('a'))
+
+	# Keyboard.
+	await dash.fill('#search', 'ux=')
+	await dash.wait_for_timeout(500)
+	await dash.focus('#search')
+	await dash.keyboard.press('ArrowDown')
+	first = await dash.get_attribute('tr.cursor', 'data-tab-id')
+	await dash.keyboard.press('ArrowDown')
+	assert await dash.get_attribute('tr.cursor', 'data-tab-id') != first
+	await dash.keyboard.press('ArrowUp')
+	await dash.keyboard.press('x')
+	assert await dash.inner_text('#selection-info') == '1 selected'
+	assert await dash.locator('#selection-bar').is_visible()
+	await dash.keyboard.press('Escape')
+	await dash.wait_for_selector('#selection-bar', state='hidden')
+	await dash.keyboard.press('g')
+	await dash.wait_for_selector('#palette[open]')
+	await dash.keyboard.type('Right')
+	await dash.keyboard.press('Enter')
+	await dash.wait_for_selector('#toast-undo:not([hidden])')
+	assert await group_of_id(b, int(first)) == right
+	await dash.click('#toast-undo')
+	await dash.wait_for_timeout(1200)
+	await dash.evaluate('() => document.activeElement.blur()')
+	await dash.keyboard.press('Escape')
+	await dash.wait_for_timeout(300)
+	await dash.keyboard.press('ArrowDown')
+	gone = int(await dash.get_attribute('tr.cursor', 'data-tab-id'))
+	await dash.keyboard.press('e')
+	await dash.wait_for_selector(f'.tab-row[data-tab-id="{gone}"]', state='detached')
+	await dash.click('#toast-undo')
+	await dash.wait_for_timeout(1200)
+	await dash.keyboard.press('Meta+k')
+	await dash.wait_for_selector('#palette[open]')
+	await dash.keyboard.type('layout plain')
+	await dash.keyboard.press('Enter')
+	await dash.wait_for_selector('.group-row', state='detached')
+	await dash.click('[data-view-mode=groups]')
+
+	# Dark mode follows the system.
+	paint = 'getComputedStyle(document.body).backgroundColor'
+	await dash.emulate_media(color_scheme='light')
+	light = await dash.evaluate(paint)
+	await dash.emulate_media(color_scheme='dark')
+	assert await dash.evaluate(paint) != light
+	if os.environ.get('SHOTS'):
+		await dash.fill('#search', '')
+		await dash.wait_for_timeout(500)
+		await dash.screenshot(path=f"{os.environ['SHOTS']}/dash-dark.png")
+		await dash.emulate_media(color_scheme='light')
+		await dash.locator('.row-check').first.check()
+		await dash.screenshot(path=f"{os.environ['SHOTS']}/dash-light.png")
+		await dash.keyboard.press('Meta+k')
+		await dash.screenshot(path=f"{os.environ['SHOTS']}/palette.png")
+		await dash.keyboard.press('Escape')
+		await dash.click('#tools-open')
+		await dash.screenshot(path=f"{os.environ['SHOTS']}/tools.png")
+		await dash.click('#tools-close')
+		await dash.click('#act-more')
+		await dash.screenshot(path=f"{os.environ['SHOTS']}/more.png")
+
+	# The welcome summary can be asked for again and acts.
+	await dash.bring_to_front()
+	await dash.reload()
+	await dash.wait_for_selector('.group-row')
+	assert await dash.locator('#welcome').is_hidden(), 'dismissed welcome came back'
+	await dash.click('#palette-open')
+	await dash.keyboard.type('where do I stand')
+	await dash.keyboard.press('Enter')
+	await dash.wait_for_selector('#welcome-dupes:not([hidden])')
+	snaps = len(await b.db('snapshots'))
+	await dash.click('#welcome-dupes')
+	await dash.wait_for_selector('#welcome-dupes', state='hidden')
+	assert len([t for t in await b.tabs() if t['url'].endswith('ux=twin')]) == 1
+	assert len(await b.db('snapshots')) > snaps or snaps >= 30
+
+	popup = await b.page('popup.html')
+	assert await popup.locator('#close-dupes').is_hidden()
+	await popup.click('#more')
+	assert await popup.locator('#close-dupes').is_visible()
+	if os.environ.get('SHOTS'):
+		await popup.set_viewport_size({'width': 420, 'height': 560})
+		await popup.screenshot(path=f"{os.environ['SHOTS']}/popup-menu.png")
+	await popup.close()
+
+	library = await b.page('library.html#settings')
+	await library.wait_for_timeout(500)
+	await library.fill('[data-setting=autoSleepMinutes]', '45')
+	await library.press('[data-setting=autoSleepMinutes]', 'Tab')
+	await library.check('[data-setting=autoSleepEnabled]')
+	await library.wait_for_timeout(600)
+	config = (await b.send({'type': 'getState'}))['config']
+	alarm = await b.home.evaluate('async () => (await chrome.alarms.getAll()).map(a => a.name)')
+	assert config['autoSleepEnabled'] and int(config['autoSleepMinutes']) == 45 and 'th-auto-sleep' in alarm, (config, alarm)
+	await b.send({'type': 'setConfig', 'patch': {'autoSleepEnabled': False}})
+
+	# Triage shows context, saves the note and undoes.
+	await b.worker.evaluate('() => chrome.storage.session.set({thSessionStart: Date.now() + 3600000})')
+	await library.click('[data-nav=triage]')
+	await library.wait_for_selector('#triage-card h2')
+	assert await library.locator('#triage-card .triage-meta').count() == 1
+	title_url = await library.inner_text('#triage-card p.muted')
+	await library.fill('#triage-note', 'because otters')
+	before = len(await b.tabs())
+	await library.click('[data-triage=close]')
+	await library.wait_for_selector('#triage-undo:not([disabled])')
+	await library.wait_for_timeout(400)
+	assert len(await b.tabs()) == before - 1 and 'because otters' in [n['note'] for n in await b.db('notes')]
+	await library.click('#triage-undo')
+	await library.wait_for_timeout(1500)
+	assert len(await b.tabs()) == before and await library.inner_text('#triage-card p.muted') == title_url
+	assert await library.input_value('#triage-note') == 'because otters'
+	await library.click('[data-triage=archive]')
+	await library.wait_for_timeout(800)
+	await library.click('#triage-undo')
+	await library.wait_for_timeout(1500)
+	assert len(await b.tabs()) == before
+	await library.close()
+	await dash.close()
+	await b.home.evaluate('w => chrome.windows.remove(w).catch(() => {})', win)
+
+
+async def group_of_id(b: Browser, tab_id: int) -> int:
+	return await b.home.evaluate('async i => (await chrome.tabs.get(i)).groupId', tab_id)
+
+
 async def check_pages(b: Browser, base: str) -> None:
 	for name in ('popup.html', 'sidepanel.html', 'library.html', 'library.html?q=story#search'):
 		page = await b.page(name)
@@ -739,6 +943,8 @@ async def check_pages(b: Browser, base: str) -> None:
 			await page.fill('#q', 'story')
 			await page.wait_for_selector('#hits .hit')
 			assert await page.locator('#groups details').count() > 0
+			await page.locator('#groups details.group > summary').first.click()
+			await page.locator('#groups .export-menu > summary').first.click()
 			async with page.expect_download():
 				await page.locator('#groups [data-export=md]').first.click()
 		if name == 'popup.html':
@@ -786,7 +992,7 @@ async def main() -> None:
 					checks = [functools.partial(check_groups_and_memory, memory=memory)]
 					if not memory:
 						checks += [check_archive, check_auto_archive_and_triage, check_notes_snooze_nudge_search,
-							check_text_snapshots_bookmarks_backup, check_mirror_and_organizer, check_links_and_topics, check_group_sorting, check_menus, check_page_markdown, check_add_to_group, check_pages, check_updates]
+							check_text_snapshots_bookmarks_backup, check_mirror_and_organizer, check_links_and_topics, check_group_sorting, check_menus, check_page_markdown, check_add_to_group, check_layout, check_pages, check_updates]
 					for check in checks:
 						await check(b, base)
 						print('ok', getattr(check, '__name__', 'groups_and_memory'), 'memory' if memory else '')

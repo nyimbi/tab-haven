@@ -201,7 +201,7 @@
   }
 
   function formatBytes(n) {
-    if (typeof n !== 'number' || !isFinite(n) || n < 0) return '—';
+    if (typeof n !== 'number' || !isFinite(n) || n < 0) return '-';
     if (n < 1024) return Math.round(n) + ' B';
     if (n < 1024 * 1024) return Math.round(n / 1024) + ' KB';
     if (n < 1024 * 1024 * 1024) return (n / (1024 * 1024)).toFixed(1) + ' MB';
@@ -248,7 +248,7 @@
   }
 
   function formatAge(ms) {
-    if (ms == null || !isFinite(ms) || ms < 0) return '—';
+    if (ms == null || !isFinite(ms) || ms < 0) return '-';
     const s = Math.floor(ms / 1000);
     if (s < 60) return s + 's';
     const m = Math.floor(s / 60);
@@ -442,7 +442,7 @@
       copy.sort((a, b) => (a.lastAccessed || 0) - (b.lastAccessed || 0));
       return copy[0].id;
     }
-    // default: recent — keep the most recently accessed tab.
+    // default: recent, keep the most recently accessed tab.
     copy.sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0));
     return copy[0].id;
   }
@@ -470,7 +470,7 @@
         // First token / prefix heuristic: up to first " - " or " | " or ": ".
         const title = (tab.title || '').trim();
         if (!title) return '(untitled)';
-        const sep = title.match(/\s[-|:·—]\s/);
+        const sep = title.match(/\s[-|:·\u2014]\s/);
         if (sep && sep.index > 0) return title.slice(0, sep.index).trim().slice(0, 40);
         return title.split(/\s+/).slice(0, 3).join(' ').slice(0, 40);
       }

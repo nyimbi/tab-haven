@@ -4,168 +4,156 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Tab Haven</title>
+  <meta name="color-scheme" content="light dark">
+  <link rel="stylesheet" href="theme.css">
   <link rel="stylesheet" href="dashboard.css">
   <link rel="stylesheet" href="library.css">
 </head>
 <body>
-  <div class="page-bg" aria-hidden="true">
-    <span class="orb orb-a"></span>
-    <span class="orb orb-b"></span>
-  </div>
-
   <div class="app">
-    <header class="masthead">
-      <div class="brand">
-        <img class="brand-mark" src="icons/icon.svg" alt="" width="46" height="46">
-        <div class="brand-copy">
-          <p class="eyebrow">Workspace</p>
+    <header class="topbar" id="topbar">
+      <div class="bar">
+        <div class="brand">
+          <img class="brand-mark" src="icons/icon.svg" alt="" width="30" height="30">
           <h1>Tab <span class="serif">Haven</span></h1>
-          <p class="tagline">A calm command center for every tab you have open.</p>
+        </div>
+        <div class="search-wrap">
+          <label class="sr-only" for="search">Search tabs</label>
+          <input id="search" class="search" type="search" placeholder="Search by title, URL, or domain…" autocomplete="off" spellcheck="false">
+          <div class="search-meta">
+            <span class="search-count" id="search-count">Loading…</span>
+            <kbd class="kbd">/</kbd>
+          </div>
+        </div>
+        <div class="bar-actions">
+          <button type="button" id="palette-open" class="btn btn-ghost" title="Command palette (Cmd+K or Ctrl+K)">Commands</button>
+          <button type="button" id="tools-open" class="btn btn-primary">Tools</button>
+          <a class="btn btn-ghost" href="library.html">Library</a>
+          <button type="button" class="btn btn-ghost open-updates">Update</button>
         </div>
       </div>
 
-      <div class="stats" id="stats" aria-label="Tab statistics">
-        <div class="stat">
-          <span class="stat-num" id="stat-total">0</span>
-          <span class="stat-label">Tabs</span>
+      <div class="chips" aria-label="Filters">
+        <button class="pill" data-filter-pill="all">All <b id="count-all">0</b></button>
+        <button class="pill" data-filter-pill="duplicate">Duplicates <b id="count-duplicate">0</b></button>
+        <button class="pill" data-filter-pill="discarded">Sleeping <b id="count-discarded">0</b></button>
+        <button class="pill" data-filter-pill="audible">Audio <b id="count-audible">0</b></button>
+        <button class="pill" data-filter-pill="pinned">Pinned <b id="count-pinned">0</b></button>
+        <button class="pill" data-filter-pill="grouped">Grouped <b id="count-grouped">0</b></button>
+        <span class="muted" id="count-windows"></span>
+        <span class="spacer"></span>
+        <div class="segmented" role="group" aria-label="Layout">
+          <button type="button" data-view-mode="groups">Groups</button>
+          <button type="button" data-view-mode="list">List</button>
         </div>
-        <div class="stat">
-          <span class="stat-num" id="stat-windows">0</span>
-          <span class="stat-label">Windows</span>
+        <button type="button" id="groups-fold" class="btn btn-small btn-ghost">Collapse all</button>
+        <button type="button" class="btn btn-small btn-ghost" popovertarget="view-menu">View</button>
+        <div id="view-menu" class="menu" popover>
+          <label class="check-label">Sort by
+            <select id="sort-key" class="select select-small">
+              <option value="lastAccessed">Last accessed</option>
+              <option value="firstSeen">First seen (age)</option>
+              <option value="domain">Website</option>
+              <option value="title">Title</option>
+              <option value="window">Window</option>
+              <option value="status">Status</option>
+              <option value="duplicates">Duplicate count</option>
+              <option value="heap" id="sort-heap" hidden>JS heap</option>
+            </select>
+          </label>
+          <button type="button" id="sort-dir" class="btn btn-small" data-dir="desc"><span class="dir-icon" aria-hidden="true">↓</span> <span class="dir-text">Newest</span></button>
+          <label class="check-label"><input type="checkbox" id="show-own"> Show Tab Haven's own pages</label>
+          <button type="button" id="refresh" class="btn btn-small">Refresh list</button>
+          <a class="btn btn-small" href="library.html#settings">Auto-sleep and other settings</a>
         </div>
-        <div class="stat">
-          <span class="stat-num" id="stat-dupes">0</span>
-          <span class="stat-label">Duplicates</span>
-        </div>
-        <div class="stat">
-          <span class="stat-num" id="stat-sleeping">0</span>
-          <span class="stat-label">Sleeping</span>
-        </div>
+      </div>
+
+      <div class="subbar" id="dupe-bar" hidden>
+        <span id="dupe-bar-text"></span>
+        <label class="check-label">Keep
+          <select id="dupe-strategy" class="select select-small">
+            <option value="recent">Most recent</option>
+            <option value="oldest">Oldest</option>
+            <option value="pinned">Pinned / active</option>
+          </select>
+        </label>
+        <button type="button" id="act-close-dupes" class="btn btn-small btn-danger">Close duplicates</button>
       </div>
     </header>
 
-    <section class="panel toolbar-panel">
-      <div class="toolbar-top">
-        <div class="search-wrap">
-          <label class="search-label" for="search">
-            <svg class="search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <circle cx="11" cy="11" r="6.5" stroke="currentColor" stroke-width="1.5"/>
-              <path d="m16 16 4.2 4.2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
-            </svg>
-            <span class="sr-only">Search tabs</span>
-          </label>
-          <input id="search" class="search" type="search" placeholder="Search by title, URL, or domain…" autocomplete="off" spellcheck="false">
-          <div class="search-meta">
-            <kbd class="kbd" id="search-kbd">/</kbd>
-            <span class="search-count" id="search-count">Loading…</span>
-          </div>
-        </div>
-
-        <div class="toolbar-actions">
-          <a class="btn btn-ghost" href="library.html">Library</a>
-          <button type="button" class="btn btn-ghost open-updates">Update</button>
-          <button id="refresh" class="btn btn-ghost" title="Refresh tab list">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true" style="vertical-align:-2px">
-              <path d="M20 7v5h-5M4 17v-5h5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
-              <path d="M20 12a8 8 0 0 0-13.66-5.66L4 9m0 3a8 8 0 0 0 13.66 5.66L20 15" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
-            </svg>
-            Refresh
-          </button>
-        </div>
-      </div>
-
-      <div class="toolbar-filters">
-        <label class="field">
-          <span class="field-label">Sort</span>
-          <select id="sort-key" class="select">
-            <option value="lastAccessed">Last accessed</option>
-            <option value="firstSeen">First seen (age)</option>
-            <option value="domain">Website</option>
-            <option value="title">Title</option>
-            <option value="window">Window</option>
-            <option value="status">Status</option>
-            <option value="duplicates">Duplicate count</option>
-            <option value="heap" id="sort-heap" hidden>JS heap</option>
-          </select>
-        </label>
-
-        <button id="sort-dir" class="btn btn-ghost dir-btn" title="Toggle sort direction" data-dir="desc" aria-label="Sort descending">
-          <span class="dir-icon" aria-hidden="true">↓</span>
-          <span class="dir-text">Newest</span>
-        </button>
-
-        <div class="divider" aria-hidden="true"></div>
-
-        <label class="field">
-          <span class="field-label">Show</span>
-          <select id="filter-type" class="select">
-            <option value="all">All tabs</option>
-            <option value="duplicate">Duplicates</option>
-            <option value="discarded">Sleeping</option>
-            <option value="audible">Audible</option>
-            <option value="pinned">Pinned</option>
-            <option value="grouped">Grouped</option>
-            <option value="plain">Plain</option>
-          </select>
-        </label>
-
-        <div class="filter-pills" aria-label="Quick filters">
-          <button class="pill" data-filter-pill="all">All</button>
-          <button class="pill" data-filter-pill="duplicate">Duplicates</button>
-          <button class="pill" data-filter-pill="discarded">Sleeping</button>
-          <button class="pill" data-filter-pill="audible">Audio</button>
-        </div>
+    <section class="panel welcome" id="welcome" hidden aria-label="Where you stand">
+      <strong id="welcome-title"></strong>
+      <p id="welcome-text"></p>
+      <div class="inline-form">
+        <button type="button" id="welcome-dupes" class="btn btn-small btn-solid"></button>
+        <button type="button" id="welcome-stale" class="btn btn-small btn-solid"></button>
+        <button type="button" id="welcome-triage" class="btn btn-small">Decide one by one</button>
+        <button type="button" id="welcome-dismiss" class="btn btn-small btn-ghost">Dismiss</button>
       </div>
     </section>
 
-    <section class="panel actions-panel">
-      <div class="actions-left">
-        <div class="action-block">
-          <span class="action-label">Group by</span>
-          <div class="btn-cluster">
-            <button class="btn btn-small" data-group="domain">Website</button>
-            <button class="btn btn-small" data-group="type">Type</button>
-            <button class="btn btn-small" data-group="age">Age</button>
-            <button class="btn btn-small" data-group="title">Name</button>
-          </div>
-        </div>
-
-        <div class="action-block">
-          <span class="action-label">Select</span>
-          <div class="btn-cluster">
-            <button id="select-all" class="btn btn-small">All</button>
-            <button id="select-none" class="btn btn-small">None</button>
-            <button id="select-dupes" class="btn btn-small">Duplicates</button>
-          </div>
-        </div>
-      </div>
-
-      <div class="actions-right">
-        <div class="selection-badge empty" id="selection-info">0 selected</div>
-        <div class="btn-cluster">
-          <select id="act-group" class="select select-small" aria-label="Add selected tabs to a group"></select>
-          <button id="act-archive" class="btn btn-small btn-primary" title="Close and keep in the library">Archive</button>
-          <select id="act-snooze" class="select select-small" aria-label="Snooze selected tabs">
-            <option value="">Snooze…</option>
-            <option value="later">In 3 hours</option>
-            <option value="tomorrow">Tomorrow 9:00</option>
-            <option value="monday">Monday 9:00</option>
-            <option value="week">In a week</option>
-          </select>
-          <button id="act-note" class="btn btn-small">Note</button>
-          <button id="act-export" class="btn btn-small">Export links</button>
-          <button id="act-pages" class="btn btn-small" title="Save the content of the selected pages to one Markdown file">Pages to Markdown</button>
-          <button id="act-sleep" class="btn btn-small btn-primary">Sleep</button>
-          <button id="act-ungroup" class="btn btn-small">Ungroup</button>
-          <button id="act-close" class="btn btn-small btn-danger">Close</button>
-        </div>
-      </div>
+    <section class="panel table-panel">
+      <table class="tab-table">
+        <thead>
+          <tr>
+            <th class="col-check"><input type="checkbox" id="check-master" title="Select all shown" aria-label="Select all shown"></th>
+            <th class="col-title"><button type="button" class="th-sort" data-sort-key="title">Tab</button></th>
+            <th class="col-domain"><button type="button" class="th-sort" data-sort-key="domain">Website</button></th>
+            <th class="col-window"><button type="button" class="th-sort" data-sort-key="window">Win</button></th>
+            <th class="col-accessed"><button type="button" class="th-sort" data-sort-key="lastAccessed">Last used</button></th>
+            <th class="col-age"><button type="button" class="th-sort" data-sort-key="firstSeen">First seen</button></th>
+            <th class="col-heap" id="th-heap" hidden>JS heap</th>
+            <th class="col-status">Status</th>
+          </tr>
+        </thead>
+        <tbody id="tab-body"></tbody>
+      </table>
+      <div id="empty" class="no-match" hidden>No matching tabs. Try clearing the search or filter.</div>
     </section>
 
-    <div class="toast" id="toast" role="status" hidden>
-      <span id="toast-text"></span>
-      <button id="toast-undo" class="btn btn-small" hidden>Undo</button>
+    <footer class="footer">
+      <span><kbd class="kbd">↑</kbd> <kbd class="kbd">↓</kbd> move</span>
+      <span><kbd class="kbd">x</kbd> select</span>
+      <span><kbd class="kbd">e</kbd> archive</span>
+      <span><kbd class="kbd">g</kbd> group</span>
+      <span><kbd class="kbd">Enter</kbd> open</span>
+      <span><kbd class="kbd">⌘K</kbd> or <kbd class="kbd">Ctrl K</kbd> everything else</span>
+    </footer>
+  </div>
+
+  <div class="selection-bar" id="selection-bar" role="toolbar" aria-label="Actions for selected tabs" hidden>
+    <span class="selection-count" id="selection-info" aria-live="polite">0 selected</span>
+    <select id="act-group" class="select select-small" aria-label="Add selected tabs to a group"></select>
+    <button id="act-archive" class="btn btn-small btn-solid" title="Close and keep in the library">Archive</button>
+    <select id="act-snooze" class="select select-small" aria-label="Snooze selected tabs">
+      <option value="">Snooze…</option>
+      <option value="later">In 3 hours</option>
+      <option value="tomorrow">Tomorrow 9:00</option>
+      <option value="monday">Monday 9:00</option>
+      <option value="week">In a week</option>
+    </select>
+    <button id="act-sleep" class="btn btn-small">Sleep</button>
+    <button id="act-close" class="btn btn-small btn-danger">Close</button>
+    <button type="button" id="act-more" class="btn btn-small" popovertarget="more-menu">More</button>
+    <button id="select-all" class="btn btn-small btn-ghost">Select all shown</button>
+    <button id="select-none" class="btn btn-small btn-ghost">Clear</button>
+    <div id="more-menu" class="menu" popover>
+      <button id="act-note" class="btn btn-small">Add a note</button>
+      <button id="act-export" class="btn btn-small">Export links</button>
+      <button id="act-pages" class="btn btn-small" title="Save the content of the selected pages to one Markdown file">Pages to Markdown</button>
+      <button id="act-ungroup" class="btn btn-small">Remove from group</button>
     </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" hidden>
+    <span id="toast-text"></span>
+    <button id="toast-undo" class="btn btn-small" hidden>Undo</button>
+  </div>
+
+  <dialog id="palette" class="palette" aria-label="Command palette">
+    <input id="palette-input" type="text" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-label="Type a command or tab title" placeholder="Type a command or a tab title" autocomplete="off" spellcheck="false">
+    <ul id="palette-list" role="listbox"></ul>
+  </dialog>
 
     <dialog id="group-dialog" class="dialog">
       <form method="dialog">
@@ -193,33 +181,24 @@
       </form>
     </dialog>
 
-    <section class="panel config-panel">
-      <div class="config-left">
-        <label class="toggle">
-          <input type="checkbox" id="auto-sleep-enabled">
-          <span class="toggle-ui" aria-hidden="true"></span>
-          <span class="toggle-label">Auto-sleep inactive tabs after</span>
-        </label>
-        <input type="number" id="auto-sleep-minutes" class="num-input" min="1" max="1440" value="60">
-        <span class="muted">minutes</span>
-        <span class="muted sep">·</span>
-        <span class="muted">excludes active, pinned, audible, loading, and internal pages</span>
-      </div>
+  <dialog id="tools" class="drawer" aria-labelledby="tools-title">
+    <div class="drawer-head">
+      <h2 class="table-title" id="tools-title">Tools</h2>
+      <button type="button" id="tools-close" class="btn btn-small">Close</button>
+    </div>
 
-      <div class="config-right">
-        <label class="field field-inline">
-          <span class="field-label">Keep</span>
-          <select id="dupe-strategy" class="select select-small" title="Which duplicate to keep when closing duplicates">
-            <option value="recent">Most recent</option>
-            <option value="oldest">Oldest</option>
-            <option value="pinned">Pinned / active</option>
-          </select>
-        </label>
-        <button id="act-close-dupes" class="btn btn-small btn-danger">Close duplicates</button>
-      </div>
-    </section>
+      <details id="grouping-panel">
+        <summary>Group tabs automatically</summary>
+        <div class="inline-form">
+          <span class="muted">Group by</span>
+          <button type="button" class="btn btn-small" data-group="domain">Website</button>
+          <button type="button" class="btn btn-small" data-group="type">Type</button>
+          <button type="button" class="btn btn-small" data-group="age">Age</button>
+          <button type="button" class="btn btn-small" data-group="title">Name</button>
+        </div>
+        <p class="muted">Applies to the selected tabs, or to all of them when nothing is selected.</p>
+      </details>
 
-    <section class="panel extras-panel">
       <details id="export-panel">
         <summary>Export links</summary>
         <div class="inline-form">
@@ -303,53 +282,7 @@
         <p class="muted">Needs the debugger permission, which Chrome does not allow to be requested at runtime. Run <code>npm run memory:on</code>, then reload the extension. While measuring, Chrome shows a debugging banner. The figure is JavaScript heap only, not total tab memory, and tabs sharing a renderer process may report a shared figure.</p>
       </details>
       <!-- memory:end -->
-    </section>
-
-    <section class="panel table-panel">
-      <div class="table-head">
-        <div>
-          <h2 class="table-title">All tabs</h2>
-          <p class="table-sub">Click a title to jump to the tab. Use checkboxes for bulk actions.</p>
-        </div>
-        <div class="table-head-note muted">
-          <span class="dot" aria-hidden="true"></span>
-          CPU, total memory and page size aren’t exposed by Chrome’s tab APIs
-        </div>
-      </div>
-
-      <div class="table-wrap">
-        <table class="tab-table">
-          <thead>
-            <tr>
-              <th class="col-check">
-                <input type="checkbox" id="check-master" title="Select all visible">
-              </th>
-              <th class="col-title">Tab</th>
-              <th class="col-domain">Website</th>
-              <th class="col-window">Win</th>
-              <th class="col-accessed">Last accessed</th>
-              <th class="col-age">First seen</th>
-              <th class="col-heap" id="th-heap" hidden>JS heap</th>
-              <th class="col-status">Status</th>
-            </tr>
-          </thead>
-          <tbody id="tab-body">
-            <!-- rows rendered by dashboard.js -->
-          </tbody>
-        </table>
-        <div id="empty" class="empty" hidden>
-          <div class="empty-icon" aria-hidden="true">◌</div>
-          <div class="empty-title">No matching tabs</div>
-          <div class="empty-sub">Try clearing the search or filter.</div>
-        </div>
-      </div>
-    </section>
-
-    <footer class="footer">
-      <span>Tip: press <kbd class="kbd">/</kbd> to search, <kbd class="kbd">Esc</kbd> to clear.</span>
-      <span class="muted">“Sleep” discards a tab to free memory; the tab stays in your strip.</span>
-    </footer>
-  </div>
+  </dialog>
 
   <script src="shared.js"></script>
   <script src="core.js"></script>
@@ -358,6 +291,7 @@
   <script src="topics-ui.js"></script>
   <script src="sort-ui.js"></script>
   <script src="group-ui.js"></script>
+  <script src="palette.js"></script>
   <script src="dashboard.js"></script>
   <script src="update-ui.js"></script>
 </body>

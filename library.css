@@ -1,36 +1,37 @@
 /* Library, side panel, and the shared additions to dashboard and popup. */
 /* Button and row styles set display, which would otherwise override the attribute. */
 [hidden] { display: none !important; }
-.note-text { display: block; font-size: 12px; color: #A06A2C; overflow-wrap: anywhere; }
-.toast { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 10px 16px; margin-bottom: 14px; border-radius: 8px; background: #E7F1EE; border: 1px solid #C6DDD6; }
-.toast[hidden], .nudge[hidden] { display: none; }
-.dialog { border: 1px solid #E2E7E4; border-radius: 14px; padding: 18px; width: min(440px, 90vw); }
+.note-text { display: block; font-size: 12px; color: var(--note); overflow-wrap: anywhere; }
+.toast { position: fixed; left: 50%; bottom: 84px; translate: -50% 0; z-index: 40; display: flex; gap: 12px; align-items: center; justify-content: space-between; width: max-content; max-width: calc(100vw - 24px); padding: 10px 16px; border-radius: 10px; background: var(--surface); border: 1px solid var(--accent); box-shadow: 0 8px 30px rgb(0 0 0 / 25%); }
+.dialog { background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 14px; padding: 18px; width: min(440px, 90vw); }
 .dialog textarea { width: 100%; margin-top: 8px; box-sizing: border-box; }
-.nudge { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 8px; margin: 6px 0; background: #FBF3E8; border-radius: 8px; font-size: 12px; }
-.hit { display: block; width: 100%; text-align: left; background: none; border: 0; border-top: 1px solid #ECEFEE; padding: 8px 4px; cursor: pointer; font: inherit; color: inherit; }
-.hit:hover, .hit:focus-visible { background: #E7F1EE; }
+.nudge { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 8px; margin: 6px 0; background: var(--note-soft); border-radius: 8px; font-size: 12px; }
+.hit { display: block; width: 100%; text-align: left; background: none; border: 0; border-top: 1px solid var(--line-light); padding: 8px 4px; cursor: pointer; font: inherit; color: inherit; }
+.hit:hover, .hit:focus-visible { background: var(--accent-soft); }
 .hit-title, .hit-url, .hit-snippet { display: block; overflow-wrap: anywhere; }
 .hit-title { font-size: 13px; font-weight: 600; }
-.hit-url, .hit-snippet { font-size: 12px; color: #6B7C75; }
-.tag { font-size: 10px; font-weight: 500; padding: 1px 6px; border-radius: 99px; background: #ECEFEE; color: #3D4A45; }
+.hit-url, .hit-snippet { font-size: 12px; color: var(--muted); }
+.tag { font-size: 10px; font-weight: 500; padding: 1px 6px; border-radius: 99px; background: var(--surface-2); color: var(--ink-soft); }
 
-body.lib { max-width: 1000px; margin: 0 auto; padding: 24px 18px; }
+body.lib { max-width: 1000px; margin: 0 auto; padding: 24px 18px 120px; }
 body.side { margin: 0; padding: 10px; font-size: 13px; }
-.lib nav { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0; }
+.lib nav { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0; align-items: center; }
 .lib .panel, .side .panel { padding: 16px 18px; margin-bottom: 14px; }
-.side .panel { padding: 10px 12px; }
+.side .panel { padding: 10px 12px; margin-top: 8px; margin-bottom: 0; }
 .side .text-input, .lib .wide { width: 100%; box-sizing: border-box; }
-.lib [data-view][hidden] { display: none; }
+.side details.group { border-left: 4px solid var(--group, var(--line)); }
+.side summary { cursor: pointer; font-weight: 600; }
 .rows { list-style: none; margin: 10px 0 0; padding: 0; }
-.rows li { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-top: 1px solid #ECEFEE; }
+.rows li { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-top: 1px solid var(--line-light); }
 .rows .item-text a { font-weight: 600; color: inherit; }
-.rows small { display: block; color: #6B7C75; overflow-wrap: anywhere; }
-.triage-card { padding: 18px; border: 1px solid #E2E7E4; border-radius: 14px; margin-top: 10px; overflow-wrap: anywhere; }
+.rows small { display: block; color: var(--muted); overflow-wrap: anywhere; }
+.triage-card { padding: 18px; border: 1px solid var(--line); border-radius: 14px; margin-top: 10px; overflow-wrap: anywhere; }
+.triage-meta { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 8px 0; font-size: 13px; }
+.triage-card textarea { width: 100%; box-sizing: border-box; margin-top: 6px; }
 .folder { margin: 4px 0; }
 .folder > div { margin-left: 16px; }
 .folder summary { cursor: pointer; }
 .lib .table-title { margin: 14px 0 4px; }
-#org[hidden] { display: none; }
 .wide-input { display: block; width: 100%; box-sizing: border-box; margin-top: 8px; }
 .update-changes { margin: 8px 0; padding-left: 20px; max-height: 220px; overflow: auto; }
 .update-changes:empty { display: none; }

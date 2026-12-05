@@ -35,7 +35,7 @@ Tab Haven isn't on the Chrome Web Store, so you let it in through the side door:
 3. Switch on **Developer mode**.
 4. Press **Load unpacked** and pick the `tab-haven` folder.
 
-That's the whole ceremony. There's no build step, and you need Chrome 121 or later.
+That's the whole ceremony. There's no build step, and you need Chrome 123 or later.
 
 ### Keeping up
 
@@ -49,24 +49,32 @@ A copy without a `.git` folder (a downloaded zip) can only compare version numbe
 
 | Room | How to get in | What happens there |
 |------|---------------|--------------------|
-| **Popup** | `Alt+Shift+T` or the toolbar icon | Quick search, sleep this window's idle tabs, group by domain, close duplicates, archive this tab |
+| **Popup** | `Alt+Shift+T` or the toolbar icon | Quick search, **Dashboard** and **Archive this tab**, with everything else under **More** |
 | **Dashboard** | `Alt+Shift+D` | Every tab you own, in one honest and slightly alarming table |
-| **Side panel** | **Side panel** in the popup | Search, your groups, and a note box that sits beside the page |
-| **Library** | **Library** in the popup or dashboard | The archive, triage, snoozed tabs, snapshots, bookmarks, settings |
+| **Side panel** | **More > Open side panel** in the popup | Search, your groups, and a note box that sits beside the page |
+| **Library** | **More > Library** in the popup, or **Library** on the dashboard | The archive, triage, snoozed tabs, snapshots, bookmarks, settings |
 | **Address bar** | Type `th`, then a space | Search everything without opening anything |
 
-The dashboard table tells you each tab's website, window, when you last visited, when it was first seen and what it's up to (active, pinned, noisy, asleep, grouped or duplicated). Press `/` to search it and `Esc` to clear. You can sort and filter it any way you like without disturbing a single real tab. Tick some rows and you can archive, snooze, annotate, export, sleep, ungroup or close them. Closing more than one gets you a polite "are you sure?"
+### Around the dashboard
+
+Your tabs come first. Chrome's tab groups appear as coloured sections you can fold, and you can drag tabs (one, or the whole selection) from one to another, or onto **Not in a group** to set them free, with **Undo** if your aim was off. Prefer one flat list? Press **List**. Column headings sort. None of the sorting or folding here touches your real tab strip.
+
+The counts along the top are also the filters: press **Duplicates** to see them, and the button for closing them appears right there. Tick some tabs and a bar floats up from the bottom with **Add to group**, **Archive**, **Snooze**, **Sleep**, **Close** and, under **More**, notes, exports and ungrouping. The occasional machinery (automatic grouping, exports, sorting, rules, the duplicate whitelist, memory) waits behind **Tools**. Tab Haven's own pages stay out of the list unless you ask for them under **View**.
+
+You needn't touch the mouse. Arrow keys move, `x` selects, `e` archives, `g` groups, `Enter` goes there, and `Cmd+K` (or `Ctrl+K`) opens a command box that does nearly everything, including jumping to any tab by name.
+
+It follows your system into dark mode, and on your first visit it offers a short reckoning (so many extra copies, so many tabs untouched for a fortnight) with a button for each. Ask again any time with the command **Where do I stand?**
 
 If you keep your tabs down the side of the window, carry on. Tab Haven cares about tabs, groups and windows, not where Chrome draws them. A sorted group simply reads top to bottom. (The automated tests use tabs along the top.)
 
 ### Your first five minutes
 
 1. Open the dashboard.
-2. Press **Close duplicates**. Enjoy the cheapest victory available.
-3. Sort by **Last accessed**, flip the direction to **Oldest**, and meet the ancients.
+2. Take the offer to close the extra copies. Enjoy the cheapest victory available.
+3. Switch to **List**, click **Last used** until the oldest are on top, and meet the ancients.
 4. Select them. **Archive** the maybes and **Close** the what-was-I-thinkings.
-5. Press **Group by: Website** on the survivors.
-6. Switch on **Auto-sleep** and go make tea.
+5. Open **Tools > Group tabs automatically** and group the survivors by website.
+6. Switch on **Auto-sleep** in **Library > Settings** and go make tea.
 
 ## Chapter 2: Letting go without letting go
 
@@ -76,7 +84,7 @@ Here's the trick that makes everything else work: a tab doesn't have to be open 
 
 Sleeping a tab frees its memory but leaves it in its place, title and icon intact. Click it and it wakes up by reloading. Be warned that a half-typed form may not survive the nap.
 
-**Auto-sleep** does this for tabs you've ignored for a while (60 minutes unless you say otherwise). It leaves alone the active tab, pinned tabs, tabs making noise, tabs still loading and Chrome's own pages.
+**Auto-sleep**, in **Library > Settings**, does this for tabs you've ignored for a while (60 minutes unless you say otherwise). It leaves alone the active tab, pinned tabs, tabs making noise, tabs still loading and Chrome's own pages.
 
 ### Archive: the attic
 
@@ -92,7 +100,7 @@ Or **snooze** it. The tab vanishes and returns in 3 hours, tomorrow, on Monday o
 
 ### Triage: speed dating for old tabs
 
-**Library > Triage** presents the ten tabs you've neglected longest, one at a time. Press `K` to keep (it won't pester you again for a week), `A` to archive, `C` to close or `J` to go and look. It's oddly satisfying.
+**Library > Triage** presents the ten tabs you've neglected longest, one at a time. Press `K` to keep (it won't pester you again for a week), `A` to archive, `C` to close or `J` to go and look. Each card shows the tab's group and a box for your note, and `U` takes back your last verdict (a closed tab is reopened fresh). It's oddly satisfying.
 
 ### Snapshots: the safety net
 
@@ -118,11 +126,11 @@ Tab Haven uses Chrome's real tab groups, the coloured, collapsible ones in your 
 
 ### Add to group: the hands-on way
 
-Search for something, say `github`, click **All** next to **Select**, then use **Add to group** in the selection bar. Pick **New group** to name it and choose a colour, or pick a group you already have. One tab is plenty. If your selection is spread across windows, you choose whether to gather it into one or make a group in each. Adding to an existing group moves tabs to that group's window. **Undo** puts everything back where it was. Pinned tabs stay pinned and are left out.
+Search for something, say `github`, tick the box at the top of the list, then use **Add to group** in the bar that appears. Pick **New group** to name it and choose a colour, or pick a group you already have. One tab is plenty. If your selection is spread across windows, you choose whether to gather it into one or make a group in each. Adding to an existing group moves tabs to that group's window. **Undo** puts everything back where it was. Pinned tabs stay pinned and are left out.
 
 ### Group by
 
-One button, instant order: group the selected tabs (or the lot) by website, type, age or the start of the title. Be aware that it will happily rearrange groups you made by hand.
+Under **Tools > Group tabs automatically**, one button brings instant order: group the selected tabs (or the lot) by website, type, age or the start of the title. Be aware that it will happily rearrange groups you made by hand.
 
 ### Group rules: teach it once
 
@@ -138,17 +146,17 @@ Write a rule and stop sorting the same things forever.
 
 Capital letters don't matter. When two rules want the same tab, the one higher up wins, and the arrow button settles arguments. Leave the group name blank and a domain rule names the group after the website, while other rules use the pattern.
 
-**Apply now** runs your rules on the selected tabs, or on everything. A rule marked **Auto** also catches pages as they load, but only ungrouped ones, so it won't undo your handiwork. Once a group exists, even a lone newcomer can join it.
+Rules live under **Tools > Group rules**. **Apply now** runs your rules on the selected tabs, or on everything. A rule marked **Auto** also catches pages as they load, but only ungrouped ones, so it won't undo your handiwork. Once a group exists, even a lone newcomer can join it.
 
 ### Group by topic: ask the robot
 
-**Group by topic** asks Chrome's built-in model to sort your tabs by subject. It looks at your selected tabs, or else everything that isn't pinned or grouped. It only suggests: you tick what you like, and can ungroup the results afterwards. The model runs inside Chrome, so your tab titles stay home and the extension ships no model of its own.
+**Tools > Group by topic** asks Chrome's built-in model to sort your tabs by subject. It looks at your selected tabs, or else everything that isn't pinned or grouped. It only suggests: you tick what you like, and can ungroup the results afterwards. The model runs inside Chrome, so your tab titles stay home and the extension ships no model of its own.
 
 The catch: Chrome only offers it to [fairly capable computers](https://developer.chrome.com/docs/ai/prompt-api) (about 22 GB of free disk, plus a good GPU or 16 GB of RAM), and downloads it on first use.
 
 ### Sorting inside a group
 
-Press **Sort tabs within groups**, choose one group or all of them, and pick an order: title, website, recently used, longest unused, newest or oldest. The tabs shuffle in your actual tab strip while the groups stay put. **Undo** puts them back. The side panel offers the same orders on each group.
+Open **Tools > Sort tabs within groups**, choose one group or all of them, and pick an order: title, website, recently used, longest unused, newest or oldest. The tabs shuffle in your actual tab strip while the groups stay put. **Undo** puts them back. The side panel offers the same orders on each group.
 
 ## Interlude: the right-click shortcuts
 
@@ -172,17 +180,17 @@ Tab Haven knows that two addresses can be the same page in a false moustache. It
 
 When you close duplicates you choose the survivor: the most recent, the oldest, or the pinned or active one. Active and pinned tabs are never closed. Select some tabs first and only those are judged.
 
-Some sites are *meant* to be open twice, or use the `#fragment` to tell pages apart. Put them on the **Duplicate whitelist** and they're left in peace, subdomains and all.
+Some sites are *meant* to be open twice, or use the `#fragment` to tell pages apart. Put them on the **Duplicate whitelist** (under **Tools**) and they're left in peace, subdomains and all.
 
 ## Chapter 6: Taking it with you
 
-**Export links** hands you the addresses of all your tabs, the selected ones, the ones currently shown or a single group. Take them as a plain list, Markdown or JSON, copied to the clipboard or saved to a file. The side panel can copy or save any group, and the Library can export the archive.
+**Export links**, under **Tools**, hands you the addresses of all your tabs, the selected ones, the ones currently shown or a single group. Take them as a plain list, Markdown or JSON, copied to the clipboard or saved to a file. The side panel can copy or save any group, and the Library can export the archive.
 
 For the whole household, **Library > Settings > Backup** saves your settings, archive, notes and snoozed tabs to one file and reads it back. Importing a file never switches on page text search, auto-archive or memory measurement behind your back.
 
 ### Saving a whole page
 
-Links rot. If you want the words themselves, save the page as a Markdown file: right-click it and choose **Save page as Markdown**, or press **Save as Markdown** in the popup. For several at once, tick them on the dashboard and press **Pages to Markdown**, and they arrive in one file. (The dashboard asks for access to websites first.)
+Links rot. If you want the words themselves, save the page as a Markdown file: right-click it and choose **Save page as Markdown**, or choose **More > Save page as Markdown** in the popup. For several at once, tick them on the dashboard and choose **More > Pages to Markdown**, and they arrive in one file. (The dashboard asks for access to websites first.)
 
 You get the title, address and date, then the article or main part of the page: headings, lists, links, tables, quotes, code and any images that have a description (as links, not copies). It reads the page as it is on screen, so hidden bits, buttons and scripts stay behind. Busy or unusual layouts may need a little tidying. Sleeping tabs need waking first, and Chrome's own pages and PDFs shown in its viewer aren't readable.
 
@@ -207,7 +215,7 @@ You always see the list before anything moves, and nothing happens until you pre
 Chrome won't casually tell an extension how much memory a tab uses. The nearest thing needs the `debugger` permission, which is powerful enough to inspect and control pages. So it's absent unless you go and fetch it, and Chrome won't let an extension ask for it mid-flight:
 
 1. Run `npm run memory:on` and reload the extension.
-2. On the dashboard, open **Memory (debugger, opt-in)** and tick **Show JS heap column**.
+2. On the dashboard, open **Tools > Memory (debugger, opt-in)** and tick **Show JS heap column**.
 
 Select tabs, press **Measure selected**, then sort by **JS heap**. When you're done, `npm run memory:off` takes the permission away.
 
@@ -223,6 +231,9 @@ Treat the numbers as clues. They count JavaScript memory only, not images or gra
 | `th` + space | Search from the address bar |
 | `K` `A` `C` `J` | Triage verdicts |
 | `/` and `Esc` | Search the dashboard, then clear it |
+| Arrows, `x`, `e`, `g`, `Enter` | Move, select, archive, group and open, on the dashboard |
+| `Cmd+K` or `Ctrl+K` | Dashboard command box |
+| `U` | Undo a triage verdict |
 
 Change the first three at `chrome://extensions/shortcuts`. You can give the Library a shortcut there too.
 
@@ -274,6 +285,7 @@ The browser test can't accept permission prompts or type in the address bar, and
 | `update-ui.js` | Update check and reload |
 | `organizer.js`, `bookmarks-ui.js` | Bookmark mirror, organizer and folder browser |
 | `dashboard.*`, `popup.*` | The big table and the little window |
+| `theme.css`, `palette.js` | Light and dark colours, and the command box |
 | `export-ui.js`, `topics-ui.js`, `sort-ui.js`, `group-ui.js` | Export, topic grouping, sorting and add-to-group |
 | `library.*`, `sidepanel.*` | Library and side panel |
 | `tools/memory-permission.js` | Adds or removes the `debugger` permission |

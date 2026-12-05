@@ -57,7 +57,8 @@
 
   function render() {
     if (!state || query.trim()) return;
-    const tabs = state.tabs || [];
+    const own = chrome.runtime.getURL('');
+    const tabs = (state.tabs || []).filter((t) => !(t.url || '').startsWith(own));
     const dupIds = new Set();
     (state.duplicates || []).forEach((d) => (d.tabIds || []).forEach((id) => dupIds.add(id)));
 
@@ -132,6 +133,9 @@
       window.close();
     }
   });
+
+  const menu = document.getElementById('more-menu');
+  menu.addEventListener('click', (e) => { if (e.target.closest('button')) menu.hidePopover(); });
 
   els.openDashboard.addEventListener('click', () => {
     chrome.runtime.openOptionsPage();

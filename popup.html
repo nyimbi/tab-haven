@@ -4,6 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Tab Haven</title>
+  <meta name="color-scheme" content="light dark">
+  <link rel="stylesheet" href="theme.css">
   <link rel="stylesheet" href="popup.css">
   <link rel="stylesheet" href="library.css">
 </head>
@@ -11,36 +13,36 @@
   <div class="popup">
     <header class="head">
       <div>
-        <div class="title">Tab Haven</div>
+        <div class="title">Tab <em>Haven</em></div>
         <div class="meta" id="meta">Loading…</div>
       </div>
-      <button id="open-dashboard" class="btn btn-primary" title="Open full dashboard">Dashboard</button>
     </header>
+
+    <input id="q" class="search" type="search" placeholder="Search tabs, archive, history…" autocomplete="off" spellcheck="false" autofocus>
 
     <div class="nudge" id="nudge" hidden>
       <span id="nudge-text"></span>
       <button id="nudge-jump" class="btn">Jump and close this one</button>
     </div>
 
-    <input id="q" class="search" type="search" placeholder="Search tabs, archive, history…" autocomplete="off" spellcheck="false">
-
     <div class="quick">
-      <button id="sleep-inactive" class="btn">Sleep inactive</button>
-      <button id="group-domain" class="btn">Group by domain</button>
-      <button id="close-dupes" class="btn btn-danger">Close duplicates</button>
+      <button id="open-dashboard" class="btn btn-solid" title="Open full dashboard">Dashboard</button>
+      <button id="archive-tab" class="btn btn-primary">Archive this tab</button>
+      <button type="button" id="more" class="btn" popovertarget="more-menu">More</button>
     </div>
-
-    <div class="quick">
-      <button id="archive-tab" class="btn">Archive this tab</button>
-      <button id="save-markdown" class="btn">Save as Markdown</button>
-      <button id="side-panel" class="btn">Side panel</button>
+    <div id="more-menu" class="menu" popover>
+      <button id="sleep-inactive" class="btn">Sleep inactive tabs</button>
+      <button id="group-domain" class="btn">Group by website</button>
+      <button id="close-dupes" class="btn btn-danger">Close duplicates</button>
+      <button id="save-markdown" class="btn">Save page as Markdown</button>
+      <button id="side-panel" class="btn">Open side panel</button>
       <button id="library" class="btn">Library</button>
     </div>
 
     <div id="results" class="results" aria-label="Matching tabs"></div>
 
     <footer class="foot">
-      <span class="muted">Tip: Alt+Shift+D opens dashboard.</span>
+      <span class="muted">Alt+Shift+D opens the dashboard.</span>
     </footer>
   </div>
   <script src="shared.js"></script>

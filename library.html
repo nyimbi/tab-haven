@@ -4,6 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Tab Haven Library</title>
+  <meta name="color-scheme" content="light dark">
+  <link rel="stylesheet" href="theme.css">
   <link rel="stylesheet" href="dashboard.css">
   <link rel="stylesheet" href="library.css">
 </head>
@@ -53,13 +55,14 @@
     </section>
 
     <section class="panel" data-view="triage" hidden>
-      <p class="muted">The ten tabs you have left longest. <kbd class="kbd">K</kbd> keep, <kbd class="kbd">A</kbd> archive, <kbd class="kbd">C</kbd> close, <kbd class="kbd">J</kbd> jump to it.</p>
+      <p class="muted">The ten tabs you have left longest. <kbd class="kbd">K</kbd> keep, <kbd class="kbd">A</kbd> archive, <kbd class="kbd">C</kbd> close, <kbd class="kbd">J</kbd> jump to it, <kbd class="kbd">U</kbd> undo.</p>
       <div id="triage-card" class="triage-card"></div>
       <div class="inline-form">
         <button class="btn" data-triage="keep">Keep (K)</button>
         <button class="btn btn-primary" data-triage="archive">Archive (A)</button>
         <button class="btn btn-danger" data-triage="close">Close (C)</button>
         <button class="btn" data-triage="jump">Jump (J)</button>
+        <button class="btn btn-ghost" id="triage-undo" disabled>Undo (U)</button>
       </div>
     </section>
 
@@ -119,6 +122,13 @@
     </section>
 
     <section class="panel" data-view="settings" hidden>
+      <h2 class="table-title">Auto-sleep</h2>
+      <div class="inline-form">
+        <label class="check-label"><input type="checkbox" data-setting="autoSleepEnabled"> Sleep tabs I have not used for</label>
+        <input class="num-input" type="number" min="1" max="1440" data-setting="autoSleepMinutes" aria-label="Minutes"> minutes
+      </div>
+      <p class="muted">Active, pinned, audible, loading and internal pages are left awake.</p>
+
       <h2 class="table-title">Auto-archive</h2>
       <div class="inline-form">
         <label class="check-label"><input type="checkbox" data-setting="autoArchiveEnabled"> Archive tabs I have not used for</label>

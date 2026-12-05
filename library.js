@@ -126,6 +126,7 @@
 
   // ---------- triage ----------
   let queue = [];
+  const done = [];
   let busy = false;
   async function loadTriage() {
     queue = (await send({ type: 'triage' })).tabs || [];
@@ -133,33 +134,75 @@
   }
   function renderTriage() {
     const t = queue[0];
+    $('triage-undo').disabled = done.length === 0;
     $('triage-card').innerHTML = t
-      ? '<h2 class="table-title">' + esc(t.title) + '</h2><p class="muted">' + esc(t.url) + '</p><p>Last used ' + esc(when(t.lastUsed)) + '. ' + queue.length + ' left in this round.</p>'
+      ? '<h2 class="table-title">' + esc(t.title) + '</h2><p class="muted">' + esc(t.url) + '</p>' +
+        '<div class="triage-meta">' + (t.group ? '<span data-color="' + esc(t.group.color) + '"><span class="swatch"></span> ' + esc(t.group.title) + '</span>' : '<span class="muted">Not in a group</span>') +
+        '<span>Last used ' + esc(when(t.lastUsed)) + '.</span><span class="muted">' + queue.length + ' left in this round.</span></div>' +
+        '<label class="muted" for="triage-note">Why keep this?</label><textarea id="triage-note" class="text-input" rows="2" maxlength="2000">' + esc(t.note) + '</textarea>'
       : '<p>Nothing to triage. <button class="btn btn-small" id="triage-more">Load more</button></p>';
+  }
+  async function saveNote() {
+    const t = queue[0];
+    const box = $('triage-note');
+    if (!t || !box || box.value === t.note) return;
+    const r = await send({ type: 'setNote', url: t.url, note: box.value });
+    if (r.error) toast(r.error);
+    else t.note = box.value;
   }
   async function decide(action) {
     const t = queue[0];
     if (!t || busy) return;
     busy = true;
     try {
+      await saveNote();
       if (action === 'jump') return void await send({ type: 'focusTab', tabId: t.id, windowId: t.windowId });
+      const step = { action, tab: t };
       if (action === 'keep') await send({ type: 'keepTab', tabId: t.id });
       if (action === 'close') await send({ type: 'closeTabs', tabIds: [t.id] });
       if (action === 'archive') {
         const r = await send({ type: 'archiveTabs', tabIds: [t.id], reason: 'triage' });
-        if (r.archived) toast('Archived “' + t.title + '”.', r.batchId);
+        if (!r.archived) return void toast('That tab could not be archived.');
+        step.batchId = r.batchId;
       }
+      done.push(step);
       queue.shift();
       renderTriage();
     } finally {
       busy = false;
     }
   }
+  async function undoTriage() {
+    if (busy || done.length === 0) return;
+    busy = true;
+    try {
+      const step = done.pop();
+      const t = step.tab;
+      if (step.action === 'keep') await send({ type: 'keepTab', tabId: t.id, undo: true });
+      if (step.action === 'archive') await send({ type: 'undoBatch', batchId: step.batchId });
+      if (step.action === 'close') {
+        const made = await chrome.tabs.create({ url: t.url, pinned: t.pinned, active: false });
+        t.id = made.id;
+        t.windowId = made.windowId;
+      }
+      // A restored tab has a new ID, so read the queue again and put this one back in front.
+      const fresh = (await send({ type: 'triage' })).tabs || [];
+      const again = fresh.find((x) => x.url === t.url) || t;
+      queue = [again].concat(queue.filter((x) => x.id !== again.id));
+      renderTriage();
+    } finally {
+      busy = false;
+    }
+  }
   document.querySelectorAll('[data-triage]').forEach((b) => b.addEventListener('click', () => decide(b.dataset.triage)));
+  $('triage-undo').addEventListener('click', undoTriage);
   $('triage-card').addEventListener('click', (e) => { if (e.target.id === 'triage-more') loadTriage(); });
+  $('triage-card').addEventListener('change', (e) => { if (e.target.id === 'triage-note') saveNote(); });
   document.addEventListener('keydown', (e) => {
     if (view !== 'triage' || e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.target.closest('input, textarea, select')) return;
-    const action = { k: 'keep', a: 'archive', c: 'close', j: 'jump' }[e.key.toLowerCase()];
+    const key = e.key.toLowerCase();
+    if (key === 'u') return void undoTriage();
+    const action = { k: 'keep', a: 'archive', c: 'close', j: 'jump' }[key];
     if (action) decide(action);
   });
 

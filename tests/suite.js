@@ -95,8 +95,8 @@ function loadTH(src) {
     ck('formatAge days', TH.formatAge(3 * 24 * 60 * 60 * 1000) === '3d');
     ck('formatAge months', TH.formatAge(60 * 24 * 60 * 60 * 1000) === '2mo');
     ck('formatAge years', TH.formatAge(400 * 24 * 60 * 60 * 1000) === '1y');
-    ck('formatAge null', TH.formatAge(null) === '—');
-    ck('formatAge negative', TH.formatAge(-1) === '—');
+    ck('formatAge null', TH.formatAge(null) === '-');
+    ck('formatAge negative', TH.formatAge(-1) === '-');
 
     ck('ageBucket fresh', TH.ageBucket(10 * 60 * 1000) === 'fresh');
     ck('ageBucket today', TH.ageBucket(3 * 60 * 60 * 1000) === 'today');
@@ -244,7 +244,7 @@ function loadTH(src) {
     const order = (dir) => TH.sortTabs(tabs, { key: 'heap', dir, heap }).map((t) => t.id).join();
     ck('heap sort desc, unmeasured last', order('desc') === '3,1,2,4', order('desc'));
     ck('heap sort asc, unmeasured last', order('asc') === '1,3,2,4', order('asc'));
-    ck('formatBytes', TH.formatBytes(5 * 1024 * 1024) === '5.0 MB' && TH.formatBytes(undefined) === '—');
+    ck('formatBytes', TH.formatBytes(5 * 1024 * 1024) === '5.0 MB' && TH.formatBytes(undefined) === '-');
     ck('measurable urls', TH.isMeasurableUrl('https://a.com') && !TH.isMeasurableUrl('chrome://x'));
 
     const { setDebugger } = require('../tools/memory-permission.js');

@@ -8,7 +8,7 @@
   let noteDirty = false;
   let hits = [];
   let tabs = [];
-  const closed = new Set();
+  const opened = new Set();
 
   $('cur-snooze').innerHTML = SNOOZE_OPTIONS;
 
@@ -46,14 +46,14 @@
       buckets.get(name).push(t);
     }
     $('groups').innerHTML = Array.from(buckets).sort((a, b) => a[0].localeCompare(b[0])).map(([name, list]) =>
-      '<details class="panel" data-name="' + esc(name) + '"' + (closed.has(name) ? '' : ' open') + '><summary>' + esc(name) + ' (' + list.length + ')</summary>' +
+      '<details class="panel group" data-name="' + esc(name) + '" data-color="' + esc((state.groups.find((g) => (g.title || '(unnamed group)') === name) || {}).color || '') + '"' + (opened.has(name) ? ' open' : '') + '><summary>' + esc(name) + ' (' + list.length + ')</summary>' +
       '<div class="inline-form">' + (name === 'Ungrouped' ? '' : '<select class="select select-small" data-sort aria-label="Sort this group"><option value="">Sort…</option>' +
-        Object.entries(TH.GROUP_ORDERS).map(([k, v]) => '<option value="' + k + '">' + esc(v) + '</option>').join('') + '</select>') + '<button type="button" class="btn btn-small" data-export="copy">Copy links</button><button type="button" class="btn btn-small" data-export="md">Markdown</button><button type="button" class="btn btn-small" data-export="json">JSON</button></div>' +
+        Object.entries(TH.GROUP_ORDERS).map(([k, v]) => '<option value="' + k + '">' + esc(v) + '</option>').join('') + '</select>') + '<details class="export-menu"><summary class="btn btn-small">Export</summary><div class="inline-form"><button type="button" class="btn btn-small" data-export="copy">Copy links</button><button type="button" class="btn btn-small" data-export="md">Markdown</button><button type="button" class="btn btn-small" data-export="json">JSON</button></div></details></div>' +
       list.map((t) => '<button type="button" class="hit" data-tab="' + t.id + '" data-window="' + t.windowId + '"><span class="hit-title">' + esc(t.title || t.url) + '</span><span class="hit-url">' + esc(TH.getDomain(t.url)) + '</span></button>').join('') +
       '</details>').join('');
-    $('groups').querySelectorAll('details').forEach((d) => d.addEventListener('toggle', () => {
-      if (d.open) closed.delete(d.dataset.name);
-      else closed.add(d.dataset.name);
+    $('groups').querySelectorAll('details.group').forEach((d) => d.addEventListener('toggle', () => {
+      if (d.open) opened.add(d.dataset.name);
+      else opened.delete(d.dataset.name);
     }));
   }
 
@@ -80,7 +80,7 @@
   });
   $('groups').addEventListener('change', async (e) => {
     if (!e.target.matches('[data-sort]') || !e.target.value) return;
-    const name = e.target.closest('details').dataset.name;
+    const name = e.target.closest('details.group').dataset.name;
     // Groups with the same name in other windows are sorted too.
     const groupIds = lastState.groups.filter((g) => (g.title || '(unnamed group)') === name).map((g) => g.id);
     await send({ type: 'sortGroups', groupIds, how: e.target.value });
@@ -91,7 +91,7 @@
   $('groups').addEventListener('click', (e) => {
     const format = e.target.dataset.export;
     if (format) {
-      const name = e.target.closest('details').dataset.name;
+      const name = e.target.closest('details.group').dataset.name;
       const names = new Map(lastState.groups.map((g) => [g.id, g.title || '(unnamed group)']));
       const members = lastState.tabs.filter((t) => (names.get(t.groupId) || 'Ungrouped') === name)
         .map((t) => ({ ...t, note: lastState.notes[t.id] || '' }));
