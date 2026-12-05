@@ -102,6 +102,9 @@ No account or login is needed. Open several tabs, click the toolbar icon and cho
 
 ## Releasing updates from the terminal
 
+<!-- The "--" in npm commands is literal. -->
+<!-- docs-qa: ignore-file TY003 -->
+
 `npm run store` drives the Web Store API. It cannot create the item: upload the first version in the dashboard and fill in the listing and privacy fields there. The listing text and screenshots are also edited only in the dashboard; the script uploads and submits the package.
 
 ### One-time setup
