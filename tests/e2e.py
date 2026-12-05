@@ -677,6 +677,60 @@ async def check_add_to_group(b: Browser, base: str) -> None:
 		await b.home.evaluate('w => chrome.windows.remove(w).catch(() => {})', w)
 
 
+async def check_updates(b: Browser, base: str) -> None:
+	import json as j
+	old, new = 'a' * 40, 'b' * 40
+	git = Path(b.ext, '.git', 'refs', 'heads')
+	git.mkdir(parents=True, exist_ok=True)
+	Path(b.ext, '.git', 'HEAD').write_text('ref: refs/heads/main\n')
+	(git / 'main').write_text(old + '\n')
+	Path(b.ext, '.git', 'packed-refs').write_text('# pack-refs\n')
+	answers = {'status': 200, 'body': {'ahead_by': 1, 'behind_by': 0, 'commits': [{'commit': {'message': 'Shiny <b>new</b> thing'}}]}}
+	asked: list[str] = []
+
+	async def github(route) -> None:
+		asked.append(route.request.url)
+		await route.fulfill(status=answers['status'], body=j.dumps(answers['body']), content_type='application/json', headers={'access-control-allow-origin': '*'})
+
+	await b.ctx.route('https://api.github.com/**', github)
+	dev = await b.ctx.new_page()
+	await dev.goto('chrome://extensions')
+	await dev.evaluate('() => chrome.developerPrivate.updateProfileConfiguration({inDeveloperMode: true})')
+	await dev.close()
+	# Load once from the new folder state so the loaded commit is recorded.
+	await b.home.evaluate('c => chrome.storage.session.set({thLoadedCommit: c})', old)
+	dash = await b.page('dashboard.html')
+	assert asked == [], 'GitHub contacted without being asked'
+	await dash.click('.open-updates')
+	await dash.wait_for_selector(':text("1 newer change(s) on GitHub")')
+	assert asked == [f'https://api.github.com/repos/nyimbi/tab-haven/compare/{old}...main'], asked
+	assert await dash.locator('#update-changes li').all_inner_texts() == ['Shiny <b>new</b> thing']
+
+	assert all('ERR_FILE_NOT_FOUND' not in e for e in b.errors), b.errors
+	(git / 'main').write_text(new + '\n')
+	answers['body'] = {'ahead_by': 0, 'behind_by': 0, 'commits': []}
+	await dash.click('#update-check')
+	await dash.wait_for_selector(':text("changed since Tab Haven loaded")')
+	answers['status'] = 403
+	await dash.click('#update-check')
+	await dash.wait_for_selector(':text("limiting requests")')
+	b.errors[:] = [e for e in b.errors if '403' not in e]
+
+	await dash.click('#update-reload')
+	for _ in range(40):
+		await asyncio.sleep(0.5)
+		back = [p for p in b.ctx.pages if p.url.endswith('/dashboard.html') and not p.is_closed()]
+		if back:
+			break
+	assert back, f'dashboard did not come back: {[p.url for p in b.ctx.pages]}'
+	page = back[-1]
+	assert await page.evaluate('async () => (await chrome.storage.session.get("thLoadedCommit")).thLoadedCommit') == new
+	assert not await page.evaluate('async () => (await chrome.storage.local.get("thReopen")).thReopen')
+	missing = await page.evaluate('''async () => { const out = []; await new Promise(r => setTimeout(r, 1000));
+		for (const id of ['archive', 'collapse-groups', 'open-dashboard']) await chrome.contextMenus.update(id, {}).catch(() => out.push(id)); return out }''')
+	assert missing == [], f'menus gone after reload: {missing}'
+
+
 async def check_pages(b: Browser, base: str) -> None:
 	for name in ('popup.html', 'sidepanel.html', 'library.html', 'library.html?q=story#search'):
 		page = await b.page(name)
@@ -732,7 +786,7 @@ async def main() -> None:
 					checks = [functools.partial(check_groups_and_memory, memory=memory)]
 					if not memory:
 						checks += [check_archive, check_auto_archive_and_triage, check_notes_snooze_nudge_search,
-							check_text_snapshots_bookmarks_backup, check_mirror_and_organizer, check_links_and_topics, check_group_sorting, check_menus, check_page_markdown, check_add_to_group, check_pages]
+							check_text_snapshots_bookmarks_backup, check_mirror_and_organizer, check_links_and_topics, check_group_sorting, check_menus, check_page_markdown, check_add_to_group, check_pages, check_updates]
 					for check in checks:
 						await check(b, base)
 						print('ok', getattr(check, '__name__', 'groups_and_memory'), 'memory' if memory else '')

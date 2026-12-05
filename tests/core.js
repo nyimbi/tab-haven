@@ -154,6 +154,25 @@ const ids = (list) => list.map((t) => t.id).join();
   ck('every order and snooze offered', Object.keys(TH.GROUP_ORDERS).every((k) => menu.some((m) => m.id === 'sort:' + k)) &&
     menu.filter((m) => m.id.startsWith('snooze:')).every((m) => TH.snoozeTime(m.id.slice(7), now) > now));
 
+  const sha = 'a'.repeat(40);
+  const other = 'b'.repeat(40);
+  ck('commit from branch file', TH.commitId('ref: refs/heads/main\n', sha + '\n', null) === sha);
+  ck('commit from packed refs', TH.commitId('ref: refs/heads/main\n', null, '# pack\n' + other + ' refs/heads/mainline\n' + sha + ' refs/heads/main\n') === sha);
+  ck('detached head', TH.commitId(sha + '\n') === sha);
+  ck('no git folder', TH.commitId(null, null, null) === null);
+  ck('versions compare as numbers', TH.newerVersion('0.10.0', '0.9.9') && !TH.newerVersion('0.4.0', '0.4') && !TH.newerVersion('0.3.0', '0.4.0'));
+  const facts = { disk: sha, loaded: sha, runningVersion: '0.4.0', diskVersion: '0.4.0', compare: { ahead_by: 0, behind_by: 0 } };
+  const say = (more) => TH.updateReport({ ...facts, ...more });
+  ck('up to date', /up to date/.test(say({}).message) && !say({}).needsReload);
+  ck('files changed since load', say({ loaded: other }).needsReload && say({ diskVersion: '0.5.0' }).needsReload);
+  const behind = say({ compare: { ahead_by: 2, behind_by: 0, commits: [{ commit: { message: 'old\n\nbody' } }, { commit: { message: 'new' } }] } });
+  ck('new changes listed newest first', /2 newer/.test(behind.message) && /git pull/.test(behind.message) && behind.changes.join() === 'new,old');
+  ck('local only commits', /ahead of GitHub/.test(say({ compare: { ahead_by: 0, behind_by: 1 } }).message));
+  ck('unknown commit', /does not know/.test(say({ compare: null }).message));
+  ck('offline keeps reload advice', say({ error: 'offline', loaded: other }).message.includes('Press Reload') && say({ error: 'offline' }).message.includes('offline'));
+  ck('zip copy compares versions', /Version 0.5.0 is on GitHub/.test(say({ disk: null, loaded: null, remoteVersion: '0.5.0' }).message) &&
+    /No newer/.test(say({ disk: null, loaded: null, remoteVersion: '0.4.0' }).message));
+
   ck('public url', TH.isPublicHttpUrl('https://example.com/a') && TH.isPublicHttpUrl('http://8.8.8.8/'));
   for (const u of ['http://localhost/', 'http://127.0.0.1/', 'http://2130706433/', 'http://192.168.1.1/', 'http://172.20.0.1/',
     'http://169.254.169.254/', 'http://nas.local/', 'http://router/', 'http://[::1]/', 'file:///etc/hosts']) {

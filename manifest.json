@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Tab Haven",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Search, group, sleep, archive and dedupe hundreds of tabs.",
   "permissions": [
     "tabs",

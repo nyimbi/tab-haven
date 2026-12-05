@@ -33,7 +33,15 @@ Tab Haven isn't on the Chrome Web Store, so you let it in through the side door:
 3. Switch on **Developer mode**.
 4. Press **Load unpacked** and pick the `tab-haven` folder.
 
-That's the whole ceremony. There's no build step, and you need Chrome 121 or later. To update, run `git pull` and press the reload button on Tab Haven's card.
+That's the whole ceremony. There's no build step, and you need Chrome 121 or later.
+
+### Keeping up
+
+Press **Update** on the dashboard (or find **Updates** under the Library's settings). Tab Haven asks GitHub whether there's anything newer than the copy in your folder and lists what changed. It can't download files for you: run `git pull` in the folder, then press **Reload Tab Haven**. The extension restarts, your tabs, archive and settings stay put, and the page you were on comes back. Reload on its own is handy any time the files have changed.
+
+If you've switched on memory measurement, `manifest.json` has a local edit that can make `git pull` complain. Run `npm run memory:off`, pull, then `npm run memory:on`.
+
+A copy without a `.git` folder (a downloaded zip) can only compare version numbers.
 
 ### The tour
 
@@ -231,7 +239,7 @@ Change the first three at `chrome://extensions/shortcuts`. You can give the Libr
 | Website access | Optional: page text search, link checks, and saving several pages at once |
 | `debugger` | Only if you opt in to memory measurement |
 
-No analytics, no servers, and your tab list isn't sent anywhere. The only network requests it makes are to show favicons from the address Chrome reports, and to check links when you ask.
+No analytics, no servers, and your tab list isn't sent anywhere. The only network requests it makes are to show favicons from the address Chrome reports, to check links when you ask, and to ask GitHub about updates when you press the button (that request names the commit you're on, nothing about you or your tabs).
 
 Everything lives unencrypted in your Chrome profile. **Remove the extension and the archive goes with it**, so back up first. Incognito tabs are never archived, snapshotted or indexed.
 
@@ -261,6 +269,7 @@ The browser test can't accept permission prompts or type in the address bar, and
 | `background.js` | Service worker: tab actions, auto-sleep, rules, memory readings |
 | `features.js`, `db.js` | Archive, search, snooze, snapshots, opt-in features and the local database |
 | `menus.js`, `page-markdown.js` | Right-click menus and the page to Markdown converter |
+| `update-ui.js` | Update check and reload |
 | `organizer.js`, `bookmarks-ui.js` | Bookmark mirror, organizer and folder browser |
 | `dashboard.*`, `popup.*` | The big table and the little window |
 | `export-ui.js`, `topics-ui.js`, `sort-ui.js`, `group-ui.js` | Export, topic grouping, sorting and add-to-group |

@@ -388,6 +388,65 @@
     return (compare ? current.sort((a, b) => compare(a, b) || a.index - b.index) : current).map((t) => t.id);
   }
 
+  // ---------- updates ----------
+  const SHA = /^[0-9a-f]{40}$/;
+  const headRef = (head) => ((String(head || '').match(/^ref: (refs\/[\w./-]+)\s*$/) || [])[1] || null);
+
+  // The commit a checkout is on, from the contents of .git/HEAD, the branch file and packed-refs.
+  function commitId(head, refText, packed) {
+    const ref = headRef(head);
+    if (!ref) {
+      const direct = String(head || '').trim();
+      return SHA.test(direct) ? direct : null;
+    }
+    const loose = String(refText || '').trim();
+    if (SHA.test(loose)) return loose;
+    const line = String(packed || '').split('\n').find((l) => l.trim().endsWith(' ' + ref));
+    const sha = line ? line.trim().split(' ')[0] : '';
+    return SHA.test(sha) ? sha : null;
+  }
+
+  function newerVersion(a, b) {
+    const x = String(a || '').split('.').map(Number);
+    const y = String(b || '').split('.').map(Number);
+    for (let i = 0; i < Math.max(x.length, y.length); i++) {
+      if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
+    }
+    return false;
+  }
+
+  // facts: loaded and disk commits, running and disk versions, and what GitHub said (compare, remoteVersion or error).
+  function updateReport(facts) {
+    const stale = (facts.disk && facts.loaded && facts.disk !== facts.loaded) ||
+      (facts.diskVersion && facts.diskVersion !== facts.runningVersion);
+    const parts = ['Version ' + facts.runningVersion + (facts.loaded ? ' (' + facts.loaded.slice(0, 7) + ')' : '') + '.'];
+    let changes = [];
+    if (stale) parts.push('The files in the folder have changed since Tab Haven loaded. Press Reload to use them.');
+    const c = facts.compare;
+    if (facts.error) {
+      parts.push('Could not check GitHub: ' + facts.error);
+    } else if (facts.disk) {
+      if (!c) {
+        parts.push('GitHub does not know the commit in this folder, so it may have local changes.');
+      } else if (c.ahead_by > 0) {
+        parts.push(c.ahead_by + ' newer change(s) on GitHub. In the Tab Haven folder run "git pull", then press Reload.' +
+          (c.behind_by > 0 ? ' This folder also has ' + c.behind_by + ' commit(s) of its own.' : ''));
+        changes = (c.commits || []).map((k) => String((k.commit && k.commit.message) || '').split('\n')[0]).filter(Boolean).reverse().slice(0, 10);
+      } else if (c.behind_by > 0) {
+        parts.push('This folder is ahead of GitHub. Nothing to download.');
+      } else {
+        parts.push('The folder is up to date with GitHub.');
+      }
+    } else if (!facts.remoteVersion) {
+      parts.push('Could not read the latest version from GitHub.');
+    } else if (newerVersion(facts.remoteVersion, facts.diskVersion || facts.runningVersion)) {
+      parts.push('Version ' + facts.remoteVersion + ' is on GitHub. Download it into this folder, then press Reload.');
+    } else {
+      parts.push('No newer version on GitHub.');
+    }
+    return { message: parts.join(' '), changes, needsReload: !!stale };
+  }
+
   // ---------- right-click menus ----------
   // Chrome allows at most six top-level items on the toolbar icon.
   function menuItems() {
@@ -500,7 +559,7 @@
   }
 
   Object.assign(TH, {
-    DAY, TEXT_LIMIT, menuItems, GROUP_ORDERS, groupOrder, TOPIC_SCHEMA, linkList, topicPrompt, parseTopicReply, mergeTopicGroups, topicBatches, isArchivable, urlKey, tabUrl, serialQueue, sanitizeConfig,
+    DAY, TEXT_LIMIT, menuItems, headRef, commitId, newerVersion, updateReport, GROUP_ORDERS, groupOrder, TOPIC_SCHEMA, linkList, topicPrompt, parseTopicReply, mergeTopicGroups, topicBatches, isArchivable, urlKey, tabUrl, serialQueue, sanitizeConfig,
     effectiveLastUsed, updateAge, autoArchiveCandidates, triageQueue, makeArchiveEntry,
     searchItems, xmlEscape, omniboxSuggestions, snoozeTime, buildSnapshot, snapshotSignature,
     exportMarkdown, exportJson, buildBackup, parseBackup, analyzeBookmarks, flattenBookmarks, listFolders, holdsNothing, otherBookmarks, emptyFolders,

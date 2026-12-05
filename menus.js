@@ -129,6 +129,23 @@ async function runMenu(info, tab) {
 }
 
 chrome.runtime.onInstalled.addListener(() => { createMenus().catch(console.error); });
+
+// Remember which commit was loaded, and bring back the page the Reload button was pressed on.
+async function afterLoad() {
+  if (!(await chrome.storage.session.get('thLoadedCommit')).thLoadedCommit) {
+    const read = (path) => fetch(chrome.runtime.getURL(path), { cache: 'no-store' }).then((r) => (r.ok ? r.text() : null), () => null);
+    const head = await read('.git/HEAD');
+    const ref = TH.headRef(head);
+    const sha = TH.commitId(head, ref && (await read('.git/' + ref)), ref && (await read('.git/packed-refs')));
+    if (sha) await chrome.storage.session.set({ thLoadedCommit: sha });
+  }
+  const { thReopen } = await chrome.storage.local.get('thReopen');
+  if (thReopen) {
+    await chrome.storage.local.remove('thReopen');
+    if (['dashboard.html', 'library.html#settings'].includes(thReopen)) await chrome.tabs.create({ url: chrome.runtime.getURL(thReopen) });
+  }
+}
+afterLoad().catch(console.error);
 chrome.contextMenus.onClicked.addListener((info, tab) => {
   if (!tab) return;
   // sidePanel.open must run directly inside the click, before anything is awaited.
