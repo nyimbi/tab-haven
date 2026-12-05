@@ -1,5 +1,7 @@
 # Tab Haven
 
+<img src="icons/128.png" alt="Tab Haven icon: a little house whose floors are coloured tabs" width="96">
+
 *A Chrome extension for people who keep every tab open, and have their reasons.*
 
 ## Confessions of a tab keeper

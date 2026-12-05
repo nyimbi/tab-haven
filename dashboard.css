@@ -116,14 +116,7 @@ button { cursor: pointer; }
 .brand-mark {
   width: 46px;
   height: 46px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--accent);
-  color: #F4FAF8;
-  border-radius: 12px;
   flex-shrink: 0;
-  box-shadow: 0 2px 8px rgba(46,107,90,0.2);
   margin-top: 2px;
 }
 .brand-copy { min-width: 0; }
