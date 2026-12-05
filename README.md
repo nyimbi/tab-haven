@@ -104,7 +104,11 @@ Open a page that's already open elsewhere and the toolbar icon shows `dup` while
 
 ## Chapter 4: Herding
 
-Tab Haven uses Chrome's real tab groups, the coloured, collapsible ones in your tab strip. A new group needs at least two tabs, and pinned tabs are above all this.
+Tab Haven uses Chrome's real tab groups, the coloured, collapsible ones in your tab strip. Automatic grouping needs at least two tabs to start a group, and pinned tabs are above all this.
+
+### Add to group: the hands-on way
+
+Search for something, say `github`, click **All** next to **Select**, then use **Add to group** in the selection bar. Pick **New group** to name it and choose a colour, or pick a group you already have. One tab is plenty. If your selection is spread across windows, you choose whether to gather it into one or make a group in each. Adding to an existing group moves tabs to that group's window. **Undo** puts everything back where it was. Pinned tabs stay pinned and are left out.
 
 ### Group by
 
@@ -257,7 +261,7 @@ The browser test can't accept permission prompts or type in the address bar, and
 | `menus.js`, `page-markdown.js` | Right-click menus and the page to Markdown converter |
 | `organizer.js`, `bookmarks-ui.js` | Bookmark mirror, organizer and folder browser |
 | `dashboard.*`, `popup.*` | The big table and the little window |
-| `export-ui.js`, `topics-ui.js`, `sort-ui.js` | Export, topic grouping and sorting panels |
+| `export-ui.js`, `topics-ui.js`, `sort-ui.js`, `group-ui.js` | Export, topic grouping, sorting and add-to-group |
 | `library.*`, `sidepanel.*` | Library and side panel |
 | `tools/memory-permission.js` | Adds or removes the `debugger` permission |
 | `docs/research/`, `sources/` | Why things are the way they are |

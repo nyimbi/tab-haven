@@ -583,7 +583,111 @@ async function pageMarkdown(tabId) {
   }
 }
 
+// ---------- add selected tabs to a group ----------
+const GROUP_COLORS = ['grey', 'blue', 'red', 'yellow', 'green', 'pink', 'purple', 'cyan', 'orange'];
+
+function addToGroup(msg) {
+  return enqueueRuleWork(async () => {
+    const wanted = new Set(msg.tabIds || []);
+    const all = await chrome.tabs.query({ windowType: 'normal' });
+    const groups = await chrome.tabGroups.query({});
+    const target = msg.groupId != null ? groups.find((g) => g.id === msg.groupId) : null;
+    if (msg.groupId != null && !target) return { error: 'That group no longer exists.' };
+    const name = String(msg.name || '').trim().slice(0, 40);
+    if (!target && !name) return { error: 'Give the group a name.' };
+    const windowId = target ? target.windowId : msg.windowId;
+    const home = all.find((t) => t.windowId === windowId);
+    if (windowId != null && !home) return { error: 'That window no longer exists.' };
+
+    // Pinned tabs stay pinned, and Chrome cannot move tabs into or out of incognito.
+    const tabs = all.filter((t) => wanted.has(t.id) && !t.pinned && (!home || t.incognito === home.incognito) &&
+      !(target && t.groupId === target.id));
+    if (tabs.length === 0) return { error: 'None of the selected tabs can be added. Pinned tabs and tabs already there are left alone.' };
+    const before = tabs.map((t) => {
+      const g = groups.find((x) => x.id === t.groupId);
+      return { id: t.id, windowId: t.windowId, index: t.index, group: g ? { id: g.id, title: g.title || '', color: g.color, collapsed: g.collapsed } : null };
+    });
+
+    const buckets = new Map();
+    for (const t of tabs) {
+      const key = windowId != null ? windowId : t.windowId;
+      if (!buckets.has(key)) buckets.set(key, []);
+      buckets.get(key).push(t);
+    }
+    let grouped = 0;
+    for (const [dest, members] of buckets) {
+      for (const t of members) if (t.windowId !== dest) await chrome.tabs.move(t.id, { windowId: dest, index: -1 });
+      const ids = members.map((t) => t.id);
+      if (target) {
+        await chrome.tabs.group({ groupId: target.id, tabIds: ids });
+      } else {
+        // A window that already has a group of this name takes the tabs.
+        const same = windowId == null && groups.find((g) => g.windowId === dest && g.title === name);
+        const groupId = same ? same.id : await createGroup(dest, ids, name);
+        if (same) await chrome.tabs.group({ groupId, tabIds: ids });
+        else if (GROUP_COLORS.includes(msg.color)) await chrome.tabGroups.update(groupId, { color: msg.color });
+      }
+      grouped += ids.length;
+    }
+    return { grouped, skipped: wanted.size - grouped, name: target ? target.title : name, previous: before };
+  });
+}
+
+// Puts each tab back in its window, position and group.
+function undoAddToGroup(previous) {
+  return enqueueRuleWork(async () => {
+    const rows = [];
+    for (const row of previous || []) {
+      const tab = await chrome.tabs.get(row.id).catch(() => null);
+      if (tab) rows.push({ ...row, now: tab });
+    }
+    rows.sort((a, b) => a.windowId - b.windowId || a.index - b.index);
+    const grouped = rows.filter((r) => r.now.groupId !== -1).map((r) => r.id);
+    if (grouped.length) await chrome.tabs.ungroup(grouped);
+
+    const windows = new Set((await chrome.windows.getAll()).map((w) => w.id));
+    const reopened = new Map();
+    const place = async () => {
+      for (const r of rows) {
+        let windowId = reopened.get(r.windowId) || r.windowId;
+        if (!windows.has(windowId)) {
+          // Moving every tab out closed the window, so open it again around the first one.
+          windowId = (await chrome.windows.create({ tabId: r.id, focused: false })).id;
+          windows.add(windowId);
+          reopened.set(r.windowId, windowId);
+        }
+        await chrome.tabs.move(r.id, { windowId, index: r.index });
+      }
+    };
+    await place();
+
+    const sets = new Map();
+    for (const r of rows) {
+      if (!r.group) continue;
+      if (!sets.has(r.group.id)) sets.set(r.group.id, { group: r.group, windowId: reopened.get(r.windowId) || r.windowId, ids: [] });
+      sets.get(r.group.id).ids.push(r.id);
+    }
+    for (const [groupId, set] of sets) {
+      const alive = await chrome.tabGroups.get(groupId).catch(() => null);
+      if (alive) {
+        await chrome.tabs.group({ groupId, tabIds: set.ids });
+      } else {
+        const made = await createGroup(set.windowId, set.ids, set.group.title);
+        await chrome.tabGroups.update(made, { color: set.group.color, collapsed: set.group.collapsed });
+      }
+    }
+    // Joining a group can shift tabs; settle positions, then drop any accidental membership.
+    await place();
+    for (const r of rows) {
+      if (!r.group && (await chrome.tabs.get(r.id)).groupId !== -1) await chrome.tabs.ungroup(r.id);
+    }
+    return { restored: rows.length };
+  });
+}
+
 const FEATURES = {
+  addToGroup: (m) => addToGroup(m),
+  undoAddToGroup: (m) => undoAddToGroup(m.previous),
   pageMarkdown: (m) => pageMarkdown(m.tabId),
   sortGroups: (m) => sortGroups(m.groupIds, m.how),
   restoreOrder: (m) => arrangeGroups((m.previous || []).map((p) => ({ groupId: p.groupId, order: () => p.tabIds }))),

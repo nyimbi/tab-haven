@@ -31,3 +31,4 @@ body.side { margin: 0; padding: 10px; font-size: 13px; }
 .folder summary { cursor: pointer; }
 .lib .table-title { margin: 14px 0 4px; }
 #org[hidden] { display: none; }
+.wide-input { display: block; width: 100%; box-sizing: border-box; margin-top: 8px; }

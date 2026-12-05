@@ -147,6 +147,7 @@
       <div class="actions-right">
         <div class="selection-badge empty" id="selection-info">0 selected</div>
         <div class="btn-cluster">
+          <select id="act-group" class="select select-small" aria-label="Add selected tabs to a group"></select>
           <button id="act-archive" class="btn btn-small btn-primary" title="Close and keep in the library">Archive</button>
           <select id="act-snooze" class="select select-small" aria-label="Snooze selected tabs">
             <option value="">Snooze…</option>
@@ -169,6 +170,21 @@
       <span id="toast-text"></span>
       <button id="toast-undo" class="btn btn-small" hidden>Undo</button>
     </div>
+
+    <dialog id="group-dialog" class="dialog">
+      <form method="dialog">
+        <label for="group-name">New group name</label>
+        <input id="group-name" class="text-input wide-input" maxlength="40" autocomplete="off">
+        <div class="inline-form">
+          <label class="check-label">Colour <select id="group-color" class="select select-small"></select></label>
+          <label class="check-label" id="group-window-label">Windows <select id="group-window" class="select select-small"></select></label>
+        </div>
+        <div class="inline-form">
+          <button class="btn btn-small btn-primary" value="create">Create group</button>
+          <button class="btn btn-small" value="cancel" formnovalidate>Cancel</button>
+        </div>
+      </form>
+    </dialog>
 
     <dialog id="note-dialog" class="dialog">
       <form method="dialog">
@@ -345,6 +361,7 @@
   <script src="export-ui.js"></script>
   <script src="topics-ui.js"></script>
   <script src="sort-ui.js"></script>
+  <script src="group-ui.js"></script>
   <script src="dashboard.js"></script>
 </body>
 </html>

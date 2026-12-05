@@ -316,6 +316,7 @@
     syncSelectionToExistingTabs();
     window.ExportUI.sync();
     window.SortUI.sync();
+    window.GroupUI.sync();
     syncConfigUi();
     syncSortDirUi();
     syncFilterPills();
@@ -523,9 +524,12 @@
 
   let toastTimer = null;
   let undoBatchId = null;
-  function toast(text, batchId) {
+  let undoAction = null;
+  // The second argument is an archive batch ID, or a function that undoes the action.
+  function toast(text, undo) {
     const box = document.getElementById('toast');
-    undoBatchId = batchId || null;
+    undoAction = typeof undo === 'function' ? undo : null;
+    undoBatchId = undo || null;
     document.getElementById('toast-text').textContent = text;
     document.getElementById('toast-undo').hidden = !undoBatchId;
     box.hidden = false;
@@ -537,7 +541,8 @@
     const byId = (id) => document.getElementById(id);
     byId('toast-undo').addEventListener('click', async () => {
       byId('toast').hidden = true;
-      await send({ type: 'undoBatch', batchId: undoBatchId });
+      if (undoAction) await undoAction();
+      else await send({ type: 'undoBatch', batchId: undoBatchId });
       await refresh();
     });
     byId('act-archive').addEventListener('click', async () => {
@@ -773,5 +778,6 @@
   window.ExportUI.init(view);
   window.TopicUI.init(view, refresh);
   window.SortUI.init(view, refresh);
+  window.GroupUI.init(view, refresh, toast);
   refresh();
 })();

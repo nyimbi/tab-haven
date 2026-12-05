@@ -581,6 +581,92 @@ async def check_page_markdown(b: Browser, base: str) -> None:
 	await dash.close()
 
 
+async def check_add_to_group(b: Browser, base: str) -> None:
+	make = 'async u => (await chrome.windows.create({url: u})).id'
+	first = await b.home.evaluate(make, [f'{base}?gh={n}' for n in ('a', 'b', 'c', 'd', 'e')])
+	second = await b.home.evaluate(make, [f'{base}?gh={n}' for n in ('x', 'y')])
+	await b.home.wait_for_timeout(1500)
+	ids = {t['url'].split('gh=')[-1]: t['id'] for t in await b.tabs() if 'gh=' in t['url']}
+	old = await b.home.evaluate('async ([w, i]) => { const g = await chrome.tabs.group({tabIds: i, createProperties: {windowId: w}}); await chrome.tabGroups.update(g, {title: "Old", color: "red"}); return g }',
+		[first, [ids['b'], ids['c'], ids['d']]])
+
+	async def layout() -> list[tuple]:
+		state = await b.send({'type': 'getState'})
+		titles = {g['id']: g['title'] for g in state['groups']}
+		tabs = sorted((t for t in state['tabs'] if 'gh=' in t['url']), key=lambda t: (t['windowId'] != first, t['windowId'], t['index']))
+		return [(t['url'].split('gh=')[-1], t['windowId'] == first, titles.get(t['groupId'], '')) for t in tabs]
+
+	start = await layout()
+	dash = await b.page('dashboard.html')
+
+	async def select(*names: str) -> None:
+		await dash.bring_to_front()
+		await dash.reload()
+		await dash.wait_for_selector(f'.row-check[data-id="{ids["x"]}"]')
+		await dash.click('#select-none')
+		await dash.wait_for_timeout(300)
+		for n in names:
+			await dash.check(f'.row-check[data-id="{ids[n]}"]')
+
+	async def undo(label: str) -> None:
+		await dash.click('#toast-undo')
+		await dash.wait_for_timeout(1500)
+		assert await layout() == start, f'undo after {label}: {await layout()} != {start}'
+
+	# Search, select what is shown, and make one group gathered in one window.
+	await select()
+	await dash.fill('#search', 'gh=')
+	await dash.wait_for_timeout(500)
+	await dash.click('#select-all')
+	await dash.wait_for_timeout(300)
+	await dash.select_option('#act-group', 'new')
+	await dash.fill('#group-name', 'GitHub')
+	await dash.select_option('#group-color', 'cyan')
+	await dash.select_option('#group-window', str(first))
+	await dash.click('#group-dialog button[value=create]')
+	await dash.wait_for_selector('#toast-undo:not([hidden])')
+	now = await layout()
+	assert len(now) == 7 and all(w and g == 'GitHub' for _, w, g in now), now
+	assert [g['color'] for g in (await b.send({'type': 'getState'}))['groups'] if g['title'] == 'GitHub'] == ['cyan']
+	# That emptied the second window; undo has to rebuild it.
+	await dash.click('#toast-undo')
+	await dash.wait_for_timeout(2000)
+	rebuilt = await layout()
+	assert rebuilt == start, f'{rebuilt} != {start}'
+	state = await b.send({'type': 'getState'})
+	second = [t['windowId'] for t in state['tabs'] if t['id'] == ids['x']][0]
+	old = [g['id'] for g in state['groups'] if g['title'] == 'Old'][0]
+
+	# A single tab, and part of a group, into an existing group from another window.
+	await select('x')
+	await dash.select_option('#act-group', str(old))
+	await dash.wait_for_selector('#toast-undo:not([hidden])')
+	assert ('x', True, 'Old') in await layout()
+	await undo('add to existing')
+
+	await select('a', 'c', 'd')
+	await dash.select_option('#act-group', 'new')
+	await dash.fill('#group-name', 'Part')
+	await dash.click('#group-dialog button[value=create]')
+	await dash.wait_for_selector('#toast-undo:not([hidden])')
+	assert sorted(n for n, _, g in await layout() if g == 'Part') == ['a', 'c', 'd']
+	await undo('regroup')
+
+	await select('b', 'x')
+	await dash.select_option('#act-group', 'new')
+	await dash.fill('#group-name', 'Each')
+	await dash.select_option('#group-window', 'each')
+	await dash.click('#group-dialog button[value=create]')
+	await dash.wait_for_selector('#toast-undo:not([hidden])')
+	assert sorted((n, w) for n, w, g in await layout() if g == 'Each') == [('b', True), ('x', False)]
+	await undo('one per window')
+
+	assert 'error' in await b.send({'type': 'addToGroup', 'tabIds': [ids['a']], 'name': ' '})
+	await dash.close()
+	for w in (first, second):
+		await b.home.evaluate('w => chrome.windows.remove(w).catch(() => {})', w)
+
+
 async def check_pages(b: Browser, base: str) -> None:
 	for name in ('popup.html', 'sidepanel.html', 'library.html', 'library.html?q=story#search'):
 		page = await b.page(name)
@@ -636,7 +722,7 @@ async def main() -> None:
 					checks = [functools.partial(check_groups_and_memory, memory=memory)]
 					if not memory:
 						checks += [check_archive, check_auto_archive_and_triage, check_notes_snooze_nudge_search,
-							check_text_snapshots_bookmarks_backup, check_mirror_and_organizer, check_links_and_topics, check_group_sorting, check_menus, check_page_markdown, check_pages]
+							check_text_snapshots_bookmarks_backup, check_mirror_and_organizer, check_links_and_topics, check_group_sorting, check_menus, check_page_markdown, check_add_to_group, check_pages]
 					for check in checks:
 						await check(b, base)
 						print('ok', getattr(check, '__name__', 'groups_and_memory'), 'memory' if memory else '')
