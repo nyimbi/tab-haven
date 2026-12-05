@@ -100,6 +100,30 @@ No account or login is needed. Open several tabs, click the toolbar icon and cho
 * Answer any trader declaration shown for your account.
 * Upload the zip, review the fields and submit.
 
+## Releasing updates from the terminal
+
+`npm run store` drives the Web Store API. It cannot create the item: upload the first version in the dashboard and fill in the listing and privacy fields there. The listing text and screenshots are also edited only in the dashboard; the script uploads and submits the package.
+
+### One-time setup
+
+1. In the [Google Cloud console](https://console.cloud.google.com/), create a project and enable the **Chrome Web Store API**.
+2. Configure the OAuth consent screen as **External** and set its publishing status to **In production**. Left in **Testing**, the refresh token expires after 7 days.
+3. Create an OAuth client of type **Web application** with the redirect URI `https://developers.google.com/oauthplayground`.
+4. Open the [OAuth Playground](https://developers.google.com/oauthplayground), choose **Use your own OAuth credentials** in its settings, authorize the scope `https://www.googleapis.com/auth/chromewebstore` with the publisher's Google account, and exchange the code for tokens.
+5. Run `npm run store -- init`, then fill in `~/.config/tab-haven/webstore.json`: the publisher ID (dashboard, under Publisher settings), the item ID (the 32 letter extension ID), the client ID, the client secret and the refresh token.
+6. Run `npm run store` to check the connection.
+
+Keep that file out of the repository. Each value can instead come from an environment variable of the same name. `CWS_ACCESS_TOKEN` replaces the three OAuth values if you obtain tokens another way.
+
+### Each release
+
+1. Raise `version` in `manifest.json` and `package.json`, add a row to the version history below, and commit.
+2. `npm run store -- publish --dry-run` runs the checks and builds the zip without changing anything.
+3. `npm run store -- publish` uploads and submits it, after you type `yes`. Add `--staged` to hold it after approval; `npm run store -- submit` then releases it.
+4. `npm run store` shows where the review stands. `npm run store -- cancel` withdraws it.
+
+The script refuses to upload with uncommitted changes, failing tests, a version that is not newer than the store's, or a submission already waiting.
+
 ## Version history
 
 | Version | Date | Changes | Status |

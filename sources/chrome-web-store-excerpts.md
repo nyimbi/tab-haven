@@ -39,3 +39,23 @@ Retrieved 2026-12-05. Short quotes from Google's developer documentation (CC BY 
 > Yes. This policy requires all Products that handle user information to post a privacy policy. Users may not easily be able to tell which apps or extensions save information locally or transmit it back to their servers. Your privacy policy, however, may not need to be long or
 
 > Extensions must transmit user data over a secure connection (e.g. HTTPS, WSS) and stored at rest using a strong encryption method such as RSA or AES. You should not use any
+
+## Web Store API (v2)
+
+### https://developer.chrome.com/docs/webstore/using-api
+
+> The API can not create new items. Upload the first version of your extension in the Developer Dashboard and fill out the Store listing and Privacy tabs. After that, you can
+
+> If the response's uploadState is IN_PROGRESS, poll fetchStatus until the upload has finished.
+
+> Items are always published with the existing visibility settings. If you have manually changed the settings in the Developer Dashboard, you won't be able to publish using the API until you have manually published with the new visibility
+
+> Send the ZIP file as the request body to the /upload/ URI. The method takes no other parameters.
+
+### https://developer.chrome.com/docs/webstore/api/reference/rest/v2/publishers.items/publish
+
+> The item will be submitted for review unless skipReview is set to true, or the item is staged from a previous submission with publishType set to STAGED_PUBLISH.
+
+### https://developers.google.com/identity/protocols/oauth2
+
+> external user type and a publishing status of "Testing" is issued a refresh token expiring in 7 days, unless the only OAuth scopes requested are a subset of name, email address, and user profile (through the

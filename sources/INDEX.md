@@ -26,3 +26,6 @@ Quoted in [chrome-web-store-excerpts.md](chrome-web-store-excerpts.md), retrieve
 | Web Store: publish | https://developer.chrome.com/docs/webstore/publish |
 | Web Store: cws-dashboard-privacy | https://developer.chrome.com/docs/webstore/cws-dashboard-privacy |
 | Web Store: user-data-faq | https://developer.chrome.com/docs/webstore/program-policies/user-data-faq |
+| Web Store API: using-api | https://developer.chrome.com/docs/webstore/using-api |
+| Web Store API: publish method | https://developer.chrome.com/docs/webstore/api/reference/rest/v2/publishers.items/publish |
+| Web Store API: OAuth token expiry | https://developers.google.com/identity/protocols/oauth2 |

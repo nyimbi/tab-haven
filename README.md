@@ -273,6 +273,7 @@ Everything lives unencrypted in your Chrome profile. **Remove the extension and 
 npm test                 # logic checks
 npm run test:browser     # real browser; needs Python playwright and its Chromium
 npm run package          # Web Store zip in dist/, without the debugger option or Update button
+npm run store            # Web Store status; "-- publish" releases (setup in CHROMEWEBSTORE.md)
 ```
 
 The logic checks cover address cleanup, duplicates, rules, ages, auto-archive choices, search ranking, snooze times, ordering, export and import, bookmarks, packaging and the permission toggle. They fail if `manifest.json` still has `debugger` in it, so run `npm run memory:off` before committing.
@@ -291,7 +292,8 @@ The browser test can't accept permission prompts or type in the address bar, and
 | `theme.css`, `palette.js` | Light and dark colours, and the command box |
 | `export-ui.js`, `topics-ui.js`, `sort-ui.js`, `group-ui.js` | Export, topic grouping, sorting and add-to-group |
 | `library.*`, `sidepanel.*` | Library and side panel |
-| `tools/package.js`, `store/`, `CHROMEWEBSTORE.md` | Store build, store artwork and listing text |
+| `tools/package.js`, `tools/publish.js` | Store build and release script |
+| `store/`, `CHROMEWEBSTORE.md` | Store artwork, listing text and release steps |
 | `tools/memory-permission.js` | Adds or removes the `debugger` permission |
 | `docs/research/`, `sources/` | Why things are the way they are |
 

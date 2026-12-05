@@ -8,6 +8,7 @@
     "test": "node tests/run.js",
     "test:browser": "python3 tests/e2e.py",
     "package": "node tools/package.js",
+    "store": "node tools/publish.js",
     "memory:on": "node tools/memory-permission.js on",
     "memory:off": "node tools/memory-permission.js off"
   }

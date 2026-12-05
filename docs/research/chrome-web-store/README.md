@@ -20,3 +20,11 @@ Checked 2026-12-05. Quotes are in [sources/chrome-web-store-excerpts.md](../../.
 ## Rejected
 
 * Raising `minimum_chrome_version` to 150 for the tab menu: older versions can skip those items.
+
+## Release script (`tools/publish.js`)
+
+* Use API v2 with an OAuth refresh token, or a ready-made access token. No dependencies.
+* The API cannot create items, so the first upload is manual.
+* Rejected: a built-in service account key flow, which adds key file handling for a single publisher on one machine. A token from `gcloud` impersonation works through `CWS_ACCESS_TOKEN`.
+* Rejected: `skipReview` and percentage rollout, which this item does not need.
+* Tested against a local stand-in server only. It has not yet run against Google.

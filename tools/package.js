@@ -30,7 +30,7 @@ function stage(outDir) {
   return { manifest, files: files.concat('manifest.json') };
 }
 
-function main() {
+function build() {
   const dist = path.join(ROOT, 'dist');
   fs.mkdirSync(dist, { recursive: true });
   const outDir = fs.mkdtempSync(path.join(dist, 'build-'));
@@ -39,8 +39,8 @@ function main() {
   fs.rmSync(zip, { force: true });
   execFileSync('zip', ['-q', zip, ...files], { cwd: outDir });
   fs.rmSync(outDir, { recursive: true, force: true });
-  console.log(zip);
+  return zip;
 }
 
-module.exports = { stage };
-if (require.main === module) main();
+module.exports = { stage, build };
+if (require.main === module) console.log(build());
