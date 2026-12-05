@@ -569,7 +569,22 @@ async function sortGroups(groupIds, how) {
   return arrangeGroups(wanted.map((groupId) => ({ groupId, order: (tabs) => TH.groupOrder(tabs, how, firstSeen) })));
 }
 
+// ---------- page to Markdown ----------
+async function pageMarkdown(tabId) {
+  const tab = await chrome.tabs.get(tabId);
+  if (tab.discarded) return { error: 'That tab is asleep. Open it first.' };
+  if (!TH.isArchivable(TH.tabUrl(tab))) return { error: 'Chrome does not allow reading this page.' };
+  try {
+    await chrome.scripting.executeScript({ target: { tabId }, files: ['page-markdown.js'] });
+    const [frame] = await chrome.scripting.executeScript({ target: { tabId }, func: () => globalThis.thPageMarkdown() });
+    return (frame && frame.result) || { error: 'The page returned nothing.' };
+  } catch (e) {
+    return { error: String((e && e.message) || e) };
+  }
+}
+
 const FEATURES = {
+  pageMarkdown: (m) => pageMarkdown(m.tabId),
   sortGroups: (m) => sortGroups(m.groupIds, m.how),
   restoreOrder: (m) => arrangeGroups((m.previous || []).map((p) => ({ groupId: p.groupId, order: () => p.tabIds }))),
   groupExplicit: (m) => groupExplicit(m.groups),

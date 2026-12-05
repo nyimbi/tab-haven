@@ -169,8 +169,8 @@ async function discardTabs(tabIds) {
   return { discarded };
 }
 
-async function snapshotBeforeClose(count) {
-  if (count >= 5 && (await readConfig()).snapshotsEnabled) await takeSnapshot('before-close').catch(console.error);
+async function snapshotBeforeClose(count, always) {
+  if (always || (count >= 5 && (await readConfig()).snapshotsEnabled)) await takeSnapshot('before-close').catch(console.error);
 }
 
 const configQueue = TH.serialQueue();
@@ -388,7 +388,7 @@ async function measureHeapForTabs(tabIds) {
   return { results };
 }
 
-async function sleepDuplicates(strategy, scopeTabIds) {
+async function sleepDuplicates(strategy, scopeTabIds, alwaysSnapshot) {
   const state = await getState();
   const scope = Array.isArray(scopeTabIds) && scopeTabIds.length > 0
     ? new Set(scopeTabIds)
@@ -413,7 +413,7 @@ async function sleepDuplicates(strategy, scopeTabIds) {
   }
 
   if (toClose.length === 0) return { closed: 0 };
-  await snapshotBeforeClose(toClose.length);
+  await snapshotBeforeClose(toClose.length, alwaysSnapshot);
   await chrome.tabs.remove(toClose);
   return { closed: toClose.length };
 }
@@ -517,4 +517,4 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 });
 
 // Loaded last: it uses the declarations above while it is being evaluated.
-importScripts('features.js', 'organizer.js');
+importScripts('features.js', 'organizer.js', 'menus.js');

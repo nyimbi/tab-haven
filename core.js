@@ -388,6 +388,32 @@
     return (compare ? current.sort((a, b) => compare(a, b) || a.index - b.index) : current).map((t) => t.id);
   }
 
+  // ---------- right-click menus ----------
+  // Chrome allows at most six top-level items on the toolbar icon.
+  function menuItems() {
+    const pages = ['http://*/*', 'https://*/*', 'file:///*'];
+    const page = (id, title, extra) => ({ id, title, contexts: ['page'], documentUrlPatterns: pages, ...extra });
+    const action = (id, title) => ({ id, title, contexts: ['action'] });
+    const snoozes = { later: 'In 3 hours', tomorrow: 'Tomorrow 9:00', monday: 'Monday 9:00', week: 'In a week' };
+    return [
+      page('archive', 'Archive this tab'),
+      page('snooze', 'Snooze this tab'),
+      ...Object.entries(snoozes).map(([k, v]) => page('snooze:' + k, v, { parentId: 'snooze' })),
+      page('sort', 'Sort this tab group'),
+      ...Object.entries(GROUP_ORDERS).map(([k, v]) => page('sort:' + k, v, { parentId: 'sort' })),
+      page('save-markdown', 'Save page as Markdown'),
+      page('copy-group', "Copy this tab group's links"),
+      page('whitelist', 'Allow duplicates of this site'),
+      page('no-archive', 'Never auto-archive this site'),
+      { id: 'save-link', title: 'Save link to Tab Haven archive', contexts: ['link'], targetUrlPatterns: pages },
+      action('open-dashboard', 'Open dashboard'),
+      action('open-library', 'Open Library'),
+      action('open-panel', 'Open side panel'),
+      action('close-dupes', 'Close duplicate tabs'),
+      action('sleep-inactive', 'Sleep inactive tabs in this window')
+    ];
+  }
+
   // ---------- topic grouping (Chrome's built-in model) ----------
   const TOPIC_BATCH = 40;
   const TOPIC_SCHEMA = {
@@ -469,7 +495,7 @@
   }
 
   Object.assign(TH, {
-    DAY, TEXT_LIMIT, GROUP_ORDERS, groupOrder, TOPIC_SCHEMA, linkList, topicPrompt, parseTopicReply, mergeTopicGroups, topicBatches, isArchivable, urlKey, tabUrl, serialQueue, sanitizeConfig,
+    DAY, TEXT_LIMIT, menuItems, GROUP_ORDERS, groupOrder, TOPIC_SCHEMA, linkList, topicPrompt, parseTopicReply, mergeTopicGroups, topicBatches, isArchivable, urlKey, tabUrl, serialQueue, sanitizeConfig,
     effectiveLastUsed, updateAge, autoArchiveCandidates, triageQueue, makeArchiveEntry,
     searchItems, xmlEscape, omniboxSuggestions, snoozeTime, buildSnapshot, snapshotSignature,
     exportMarkdown, exportJson, buildBackup, parseBackup, analyzeBookmarks, flattenBookmarks, listFolders, holdsNothing, otherBookmarks, emptyFolders,

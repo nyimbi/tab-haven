@@ -574,6 +574,25 @@
       };
       dialog.showModal();
     });
+    byId('act-pages').addEventListener('click', async () => {
+      const picked = selectedTabs();
+      if (picked.length === 0) return toast('Select the tabs whose pages you want saved.');
+      // Must be asked straight from the click.
+      if (!(await chrome.permissions.request({ origins: ['http://*/*', 'https://*/*'] }))) return toast('Saving pages needs access to websites.');
+      const pages = [];
+      const failed = [];
+      for (const [i, tab] of picked.entries()) {
+        toast('Reading page ' + (i + 1) + ' of ' + picked.length + '…');
+        const page = await send({ type: 'pageMarkdown', tabId: tab.id });
+        if (page.error) failed.push((tab.title || tab.url) + ': ' + page.error);
+        else pages.push(page);
+      }
+      if (pages.length) {
+        const name = pages.length === 1 ? pages[0].filename : 'pages-' + new Date().toISOString().slice(0, 10) + '.md';
+        UI.download(name, pages.map((p) => p.markdown).join('\n---\n\n'), 'text/markdown');
+      }
+      toast('Saved ' + pages.length + ' page(s).' + (failed.length ? ' Not saved: ' + failed.join('; ') : ''));
+    });
     byId('act-export').addEventListener('click', () => window.ExportUI.open(state.selected.size ? 'selected' : 'all'));
   }
 

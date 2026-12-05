@@ -147,6 +147,13 @@ const ids = (list) => list.map((t) => t.id).join();
   ck('group order by first seen', ord('oldest', { 1: 3, 2: 2, 3: 1 }) === '3,2,1' && ord('newest', { 1: 3, 2: 2, 3: 1 }) === '1,2,3');
   ck('group order ties and unknown keep current order', ord('oldest') === '2,3,1' && ord('newest') === '2,3,1' && ord('bogus') === '2,3,1');
 
+  const menu = TH.menuItems();
+  ck('menu ids unique', new Set(menu.map((m) => m.id)).size === menu.length);
+  ck('menu parents come first', menu.every((m, i) => !m.parentId || menu.slice(0, i).some((p) => p.id === m.parentId)));
+  ck('toolbar menu within Chrome limit', menu.filter((m) => m.contexts.includes('action') && !m.parentId).length <= 6);
+  ck('every order and snooze offered', Object.keys(TH.GROUP_ORDERS).every((k) => menu.some((m) => m.id === 'sort:' + k)) &&
+    menu.filter((m) => m.id.startsWith('snooze:')).every((m) => TH.snoozeTime(m.id.slice(7), now) > now));
+
   ck('public url', TH.isPublicHttpUrl('https://example.com/a') && TH.isPublicHttpUrl('http://8.8.8.8/'));
   for (const u of ['http://localhost/', 'http://127.0.0.1/', 'http://2130706433/', 'http://192.168.1.1/', 'http://172.20.0.1/',
     'http://169.254.169.254/', 'http://nas.local/', 'http://router/', 'http://[::1]/', 'file:///etc/hosts']) {

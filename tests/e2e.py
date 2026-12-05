@@ -51,6 +51,7 @@ def build(tmp: str, memory: bool) -> str:
 	path = Path(ext, 'manifest.json')
 	manifest = json.loads(path.read_text())
 	manifest['permissions'] += manifest.pop('optional_permissions')
+	manifest['permissions'] = list(dict.fromkeys(manifest['permissions']))
 	manifest['host_permissions'] = manifest.pop('optional_host_permissions')
 	path.write_text(json.dumps(manifest))
 	if memory:
@@ -487,6 +488,99 @@ async def check_group_sorting(b: Browser, base: str) -> None:
 	await b.home.evaluate('w => chrome.windows.remove(w)', win)
 
 
+async def check_menus(b: Browser, base: str) -> None:
+	# Native menus cannot be clicked by automation, so the click handler is called with what Chrome passes it.
+	missing = await b.worker.evaluate('''async () => { const out = [];
+		for (const m of TH.menuItems()) await chrome.contextMenus.update(m.id, {}).catch(() => out.push(m.id)); return out }''')
+	assert missing == [], f'menus not registered: {missing}'
+	run = 'async ([id, tabId, link]) => runMenu({menuItemId: id, linkUrl: link}, await chrome.tabs.get(tabId))'
+	badge = 'i => chrome.action.getBadgeText({tabId: i})'
+
+	async def click(item: str, tab: int, link: str | None = None) -> None:
+		await b.worker.evaluate(run, [item, tab, link])
+
+	one = await b.open(base + '?menu1')
+	two = await b.open(base + '?menu2')
+	await click('sort:title', one)
+	assert await b.home.evaluate(badge, one) == 'no', 'sorting an ungrouped tab should say no'
+	await b.home.evaluate('async i => { await chrome.tabs.group({tabIds: i}) }', [two, one])
+	await click('sort:stale', one)
+	assert await b.home.evaluate(badge, one) == 'ok'
+
+	page = [p for p in b.ctx.pages if p.url.endswith('?menu1')][0]
+	await b.ctx.grant_permissions(['clipboard-read', 'clipboard-write'], origin=base.rstrip('/'))
+	await page.bring_to_front()
+	await click('copy-group', one)
+	copied = await page.evaluate('navigator.clipboard.readText()')
+	assert sorted(copied.split('\n')) == [base + '?menu1', base + '?menu2'], copied
+
+	await click('whitelist', one)
+	await click('no-archive', one)
+	config = (await b.send({'type': 'getState'}))['config']
+	assert '127.0.0.1' in config['dupeWhitelist'] and '127.0.0.1' in config['archiveExclude'], config
+	await b.send({'type': 'setConfig', 'patch': {'dupeWhitelist': [], 'archiveExclude': []}})
+
+	await click('save-link', one, base + '?linked')
+	await click('save-link', one, base + '?linked')
+	await click('save-link', one, 'javascript:alert(1)')
+	saved = [r for r in await b.db('archive') if r['reason'] == 'link']
+	assert [r['url'] for r in saved] == [base + '?linked'], saved
+
+	await click('snooze:tomorrow', two)
+	assert [s['url'] for s in await b.db('snoozed')] == [base + '?menu2']
+	await click('archive', one)
+	assert base + '?menu1' in [r['url'] for r in await b.db('archive')]
+	assert not [t for t in await b.tabs() if t['id'] in (one, two)]
+	await b.send({'type': 'wakeSnoozed', 'ids': [s['id'] for s in await b.db('snoozed')]})
+
+	keep = await b.open(base + '?twin')
+	await b.open(base + '?twin')
+	await b.open(base + '?front')
+	snaps = len(await b.db('snapshots'))
+	front = [t['id'] for t in await b.tabs() if t['url'] == base + '?front'][0]
+	assert keep != front
+	await click('close-dupes', front)
+	assert len([t for t in await b.tabs() if t['url'] == base + '?twin']) == 1
+	assert len(await b.db('snapshots')) == snaps + 1 or len(await b.db('snapshots')) == 30, 'no snapshot before menu close'
+
+
+async def check_page_markdown(b: Browser, base: str) -> None:
+	tab = await b.open(base + 'article.html')
+	out = await b.send({'type': 'pageMarkdown', 'tabId': tab})
+	assert 'error' not in out, out
+	md = out['markdown']
+	assert out['filename'] == 'Otters-A-Field-Guide.md', out['filename']
+	assert md.startswith('# Otters: A Field Guide\n\nSource: <' + base + 'article.html>\n'), md[:200]
+	assert md.count('# Otters: A Field Guide') == 1, 'title repeated'
+	for want in ('## Habits', 'They are **very** playful and *quick*.', f'[a river]({base}river.html)', '- swim\n- dive\n  - deeply',
+			'1. first\n2. second', '> Hold hands while sleeping.', '```python\nif  x:\n    print("`hi`")\n```', 'Use `ls -l` here.',
+			'| Species | Size |\n| --- | --- |\n| Sea \\| river | big |', f'![An otter]({base}otter.png)', '\\# not a heading', '1\\. not a list', 'a\\*b\\_c \\<tag>'):
+		assert want in md, f'missing {want!r} in:\n{md}'
+	for unwanted in ('SITE MENU', 'FOOTER TEXT', 'SECRET', 'alert(', 'javascript:', 'Subscribe'):
+		assert unwanted not in md, f'{unwanted} leaked:\n{md}'
+
+	page = [p for p in b.ctx.pages if p.url.endswith('article.html')][0]
+	async with page.expect_download() as info:
+		await b.worker.evaluate('async i => runMenu({menuItemId: "save-markdown"}, await chrome.tabs.get(i))', tab)
+	saved = await info.value
+	assert saved.suggested_filename == out['filename'] and Path(await saved.path()).read_text() == md
+
+	dash = await b.page('dashboard.html')
+	await dash.wait_for_selector(f'.row-check[data-id="{tab}"]')
+	other = await b.open(base + 'story.html')
+	await dash.reload()
+	await dash.wait_for_selector(f'.row-check[data-id="{other}"]')
+	await dash.check(f'.row-check[data-id="{tab}"]')
+	await dash.check(f'.row-check[data-id="{other}"]')
+	async with dash.expect_download() as info:
+		await dash.click('#act-pages')
+	both = Path(await (await info.value).path()).read_text()
+	assert '## Habits' in both and 'pangolin' in both and '\n---\n' in both
+	internal = [t['id'] for t in await b.tabs() if t['url'].startswith('chrome-extension')][0]
+	assert 'error' in await b.send({'type': 'pageMarkdown', 'tabId': internal})
+	await dash.close()
+
+
 async def check_pages(b: Browser, base: str) -> None:
 	for name in ('popup.html', 'sidepanel.html', 'library.html', 'library.html?q=story#search'):
 		page = await b.page(name)
@@ -527,6 +621,13 @@ async def main() -> None:
 		site = f'{tmp}/site'
 		os.mkdir(site)
 		Path(site, 'index.html').write_text('<title>Jira board</title><script>window.x = new Array(1e6).fill(1)</script>')
+		Path(site, 'article.html').write_text('''<title>Otters: A Field Guide</title><nav>SITE MENU</nav><article><h1>Otters: A Field Guide</h1>
+			<h2>Habits</h2><p>They are <strong>very</strong> playful and <em>quick</em>. See <a href="river.html">a river</a>.<a href="javascript:alert(1)"></a></p>
+			<ul><li>swim</li><li>dive<ul><li>deeply</li></ul></li></ul><ol><li>first</li><li>second</li></ol>
+			<blockquote><p>Hold hands while sleeping.</p></blockquote><pre><code class="language-python">if  x:\n    print("`hi`")\n</code></pre><p>Use <code>ls -l</code> here.</p>
+			<table><tr><th>Species</th><th>Size</th></tr><tr><td>Sea | river</td><td>big</td></tr></table><img src="otter.png" alt="An otter">
+			<p># not a heading</p><p>1. not a list</p><p>a*b_c &lt;tag&gt;</p><div style="display:none">SECRET</div><button>Subscribe</button>
+			<script>alert(0)</script></article><footer>FOOTER TEXT</footer>''')
 		Path(site, 'story.html').write_text('<title>Story</title><p>A pangolin walked past.</p>')
 		server, base = serve(site)
 		async with async_playwright() as p:
@@ -535,7 +636,7 @@ async def main() -> None:
 					checks = [functools.partial(check_groups_and_memory, memory=memory)]
 					if not memory:
 						checks += [check_archive, check_auto_archive_and_triage, check_notes_snooze_nudge_search,
-							check_text_snapshots_bookmarks_backup, check_mirror_and_organizer, check_links_and_topics, check_group_sorting, check_pages]
+							check_text_snapshots_bookmarks_backup, check_mirror_and_organizer, check_links_and_topics, check_group_sorting, check_menus, check_page_markdown, check_pages]
 					for check in checks:
 						await check(b, base)
 						print('ok', getattr(check, '__name__', 'groups_and_memory'), 'memory' if memory else '')

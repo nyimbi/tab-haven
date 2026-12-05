@@ -175,6 +175,15 @@
       chrome.sidePanel.open({ windowId: tab.windowId }).then(() => window.close());
     });
     byId('library').addEventListener('click', () => { chrome.tabs.create({ url: 'library.html' }); });
+    byId('save-markdown').addEventListener('click', async () => {
+      const page = await send({ type: 'pageMarkdown', tabId: tab.id });
+      if (page.error) {
+        els.meta.textContent = page.error;
+        return;
+      }
+      window.UI.download(page.filename, page.markdown, 'text/markdown');
+      els.meta.textContent = 'Saved ' + page.filename;
+    });
     byId('archive-tab').addEventListener('click', async () => {
       const r = await send({ type: 'archiveTabs', tabIds: [tab.id] });
       if (r && r.archived) window.close();

@@ -1,0 +1,126 @@
+'use strict';
+
+// Right-click menus on pages, links and the toolbar icon. Loaded last by background.js.
+const FLASH_MS = 2000;
+
+async function createMenus() {
+  await chrome.contextMenus.removeAll();
+  for (const item of TH.menuItems()) chrome.contextMenus.create(item, () => void chrome.runtime.lastError);
+}
+
+// A menu has no window of its own, so results show briefly on the toolbar icon.
+async function flash(tabId, ok) {
+  // The action may have closed the tab it was started from.
+  if (!(await chrome.tabs.get(tabId).catch(() => null))) return;
+  await chrome.action.setBadgeText({ tabId, text: ok ? 'ok' : 'no' });
+  setTimeout(() => {
+    chrome.action.setBadgeText({ tabId, text: '' }).then(() => updateBadges(tabId)).catch(() => {});
+  }, FLASH_MS);
+}
+
+function archiveLink(url) {
+  return dataQueue(async () => {
+    if (!TH.isArchivable(url)) return false;
+    const key = TH.urlKey(url);
+    const old = (await DB.all('archive')).filter((e) => e.key === key && e.reason !== 'bookmark');
+    const note = await DB.get('notes', key);
+    const entry = {
+      id: newId('a'), key, url, title: (old[0] && old[0].title) || url, groupTitle: '', groupColor: '', pinned: false,
+      windowId: 0, firstSeen: 0, lastUsed: 0, archivedAt: Date.now(), reason: 'link', batchId: newId('batch'), note: (note && note.note) || ''
+    };
+    await DB.put('archive', entry);
+    await DB.delMany('archive', old.map((e) => e.id));
+    await mirrorRemove(old);
+    await mirrorAdd([entry]);
+    dirty();
+    return true;
+  });
+}
+
+// The worker has no clipboard; the page that was right-clicked does the writing.
+async function copyGroupLinks(tab) {
+  if (tab.groupId === -1) return false;
+  const members = (await chrome.tabs.query({ groupId: tab.groupId })).sort((a, b) => a.index - b.index);
+  const [frame] = await chrome.scripting.executeScript({
+    target: { tabId: tab.id },
+    func: (text) => navigator.clipboard.writeText(text).then(() => true, () => false),
+    args: [TH.linkList(members)]
+  });
+  return !!(frame && frame.result);
+}
+
+async function addDomain(key, url) {
+  const domain = TH.safeHostname(url);
+  if (!domain) return false;
+  await applyConfig({ [key]: (await readConfig())[key].concat(domain) });
+  return true;
+}
+
+// Downloaded from inside the page, which needs no downloads permission.
+async function savePageMarkdown(tabId) {
+  const page = await pageMarkdown(tabId);
+  if (page.error) return false;
+  await chrome.scripting.executeScript({
+    target: { tabId },
+    func: (name, text) => {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([text], { type: 'text/markdown' }));
+      a.download = name;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    },
+    args: [page.filename, page.markdown]
+  });
+  return true;
+}
+
+async function runMenu(info, tab) {
+  const [command, arg] = String(info.menuItemId).split(':');
+  switch (command) {
+    case 'archive':
+      if ((await archiveTabs([tab.id], 'manual')).archived) return;
+      return flash(tab.id, false);
+    case 'snooze':
+      if ((await snoozeTabs([tab.id], TH.snoozeTime(arg, Date.now()))).snoozed) return;
+      return flash(tab.id, false);
+    case 'sort': {
+      if (tab.groupId === -1) return flash(tab.id, false);
+      const result = await sortGroups([tab.groupId], arg);
+      return flash(tab.id, !result.error && !result.failed);
+    }
+    case 'save-markdown':
+      return flash(tab.id, await savePageMarkdown(tab.id));
+    case 'copy-group':
+      return flash(tab.id, await copyGroupLinks(tab).catch(() => false));
+    case 'whitelist':
+      return flash(tab.id, await addDomain('dupeWhitelist', tab.url));
+    case 'no-archive':
+      return flash(tab.id, await addDomain('archiveExclude', tab.url));
+    case 'save-link':
+      return flash(tab.id, await archiveLink(info.linkUrl));
+    case 'open-dashboard':
+      return chrome.runtime.openOptionsPage();
+    case 'open-library':
+      return chrome.tabs.create({ url: chrome.runtime.getURL('library.html') });
+    case 'close-dupes': {
+      // A menu cannot ask "are you sure", so keep a way back first.
+      const { closed } = await sleepDuplicates('recent', null, true);
+      return flash(tab.id, closed > 0);
+    }
+    case 'sleep-inactive': {
+      const tabs = await chrome.tabs.query({ windowId: tab.windowId });
+      const ids = tabs.filter((t) => !t.active && !t.pinned && !t.audible && !t.discarded).map((t) => t.id);
+      return flash(tab.id, (await discardTabs(ids)).discarded > 0);
+    }
+    default:
+      return undefined;
+  }
+}
+
+chrome.runtime.onInstalled.addListener(() => { createMenus().catch(console.error); });
+chrome.contextMenus.onClicked.addListener((info, tab) => {
+  if (!tab) return;
+  // sidePanel.open must run directly inside the click, before anything is awaited.
+  if (info.menuItemId === 'open-panel') chrome.sidePanel.open({ windowId: tab.windowId }).catch(console.error);
+  else runMenu(info, tab).catch(console.error);
+});

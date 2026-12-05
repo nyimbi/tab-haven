@@ -136,6 +136,20 @@ The catch: Chrome only offers it to [fairly capable computers](https://developer
 
 Press **Sort tabs within groups**, choose one group or all of them, and pick an order: title, website, recently used, longest unused, newest or oldest. The tabs shuffle in your actual tab strip while the groups stay put. **Undo** puts them back. The side panel offers the same orders on each group.
 
+## Interlude: the right-click shortcuts
+
+Most of this is also a right-click away.
+
+| Right-click | And you can |
+|-------------|-------------|
+| A web page | Save it as Markdown, archive or snooze the tab, sort its group, copy the group's links, allow duplicates of the site, or never auto-archive it |
+| A link | Save it to the archive without even opening it |
+| The Tab Haven toolbar icon | Open the dashboard, Library or side panel, close duplicates, or sleep this window's idle tabs |
+
+A menu can't chat back, so the toolbar icon blinks `ok` or `no` for a couple of seconds. (`no` usually means the tab isn't in a group, or there was nothing to do.) **Close duplicate tabs** doesn't stop to ask, but it takes a snapshot first, in case you were fond of one.
+
+You won't find these on the menu you get by right-clicking a tab in the tab strip. Tab Haven only adds to the three places above.
+
 ## Chapter 5: Attack of the clones
 
 Tab Haven knows that two addresses can be the same page in a false moustache. It ignores tracking junk (`utm_*`, `fbclid`, `gclid` and friends), `www.`, the order of the parameters and the `#fragment`.
@@ -149,6 +163,12 @@ Some sites are *meant* to be open twice, or use the `#fragment` to tell pages ap
 **Export links** hands you the addresses of all your tabs, the selected ones, the ones currently shown or a single group. Take them as a plain list, Markdown or JSON, copied to the clipboard or saved to a file. The side panel can copy or save any group, and the Library can export the archive.
 
 For the whole household, **Library > Settings > Backup** saves your settings, archive, notes and snoozed tabs to one file and reads it back. Importing a file never switches on page text search, auto-archive or memory measurement behind your back.
+
+### Saving a whole page
+
+Links rot. If you want the words themselves, save the page as a Markdown file: right-click it and choose **Save page as Markdown**, or press **Save as Markdown** in the popup. For several at once, tick them on the dashboard and press **Pages to Markdown**, and they arrive in one file. (The dashboard asks for access to websites first.)
+
+You get the title, address and date, then the article or main part of the page: headings, lists, links, tables, quotes, code and any images that have a description (as links, not copies). It reads the page as it is on screen, so hidden bits, buttons and scripts stay behind. Busy or unusual layouts may need a little tidying. Sleeping tabs need waking first, and Chrome's own pages and PDFs shown in its viewer aren't readable.
 
 ## Chapter 7: The bookmark excavation
 
@@ -199,8 +219,10 @@ Change the first three at `chrome://extensions/shortcuts`. You can give the Libr
 | `storage`, `unlimitedStorage` | To keep your settings and archive on your machine |
 | `alarms` | Auto-sleep, auto-archive, snooze and snapshots |
 | `sidePanel` | The side panel |
+| `contextMenus` | The right-click menu items |
+| `activeTab`, `scripting` | Saving a page as Markdown, copying a group's links, and reading page text if you opt in to that |
 | `history`, `bookmarks` | Optional: searching them, and mirroring, cleaning and organizing bookmarks |
-| `scripting` and website access | Optional: page text search. Website access on its own is for link checks |
+| Website access | Optional: page text search, link checks, and saving several pages at once |
 | `debugger` | Only if you opt in to memory measurement |
 
 No analytics, no servers, and your tab list isn't sent anywhere. The only network requests it makes are to show favicons from the address Chrome reports, and to check links when you ask.
@@ -232,6 +254,7 @@ The browser test can't accept permission prompts or type in the address bar, and
 | `shared.js`, `core.js` | Pure logic used everywhere, including the tests |
 | `background.js` | Service worker: tab actions, auto-sleep, rules, memory readings |
 | `features.js`, `db.js` | Archive, search, snooze, snapshots, opt-in features and the local database |
+| `menus.js`, `page-markdown.js` | Right-click menus and the page to Markdown converter |
 | `organizer.js`, `bookmarks-ui.js` | Bookmark mirror, organizer and folder browser |
 | `dashboard.*`, `popup.*` | The big table and the little window |
 | `export-ui.js`, `topics-ui.js`, `sort-ui.js` | Export, topic grouping and sorting panels |
