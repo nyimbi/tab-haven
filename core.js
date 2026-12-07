@@ -458,6 +458,7 @@
     const strip = (id, title, parentId) => ({ id, title, contexts: ['tab'], ...(parentId ? { parentId } : {}) });
     return [
       strip('tab-archive', 'Archive'),
+      strip('tab-move-top', 'Move to top'),
       strip('tab-snooze', 'Snooze'),
       ...Object.entries(snoozes).map(([k, v]) => strip('tab-snooze:' + k, v, 'tab-snooze')),
       strip('tab-sort', 'Sort this tab group'),

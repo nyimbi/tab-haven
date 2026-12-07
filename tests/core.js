@@ -153,6 +153,8 @@ const ids = (list) => list.map((t) => t.id).join();
   ck('toolbar menu within Chrome limit', menu.filter((m) => m.contexts.includes('action') && !m.parentId).length <= 6);
   ck('every order and snooze offered', Object.keys(TH.GROUP_ORDERS).every((k) => menu.some((m) => m.id === 'sort:' + k)) &&
     menu.filter((m) => m.id.startsWith('snooze:')).every((m) => TH.snoozeTime(m.id.slice(7), now) > now));
+  const moveTop = menu.find((m) => m.id === 'tab-move-top');
+  ck('tab menu can move tab to top', !!moveTop && moveTop.contexts.includes('tab') && /top|first/i.test(moveTop.title), moveTop && moveTop.title);
 
   const sha = 'a'.repeat(40);
   const other = 'b'.repeat(40);

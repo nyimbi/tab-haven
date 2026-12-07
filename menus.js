@@ -139,6 +139,24 @@ async function mergeHere(tab) {
   return !(await mergeGroups({ intoId: tab.groupId, groupIds })).error;
 }
 
+async function moveTabToTop(tab) {
+  const live = await chrome.tabs.get(tab.id).catch(() => null);
+  if (!live) return false;
+  const tabs = await chrome.tabs.query({ windowId: live.windowId });
+  let index;
+  if (live.pinned) {
+    index = Math.min(...tabs.filter((t) => t.pinned).map((t) => t.index));
+  } else if (live.groupId !== -1) {
+    index = Math.min(...tabs.filter((t) => t.groupId === live.groupId).map((t) => t.index));
+  } else {
+    const pinned = tabs.filter((t) => t.pinned);
+    index = pinned.length ? Math.max(...pinned.map((t) => t.index)) + 1 : 0;
+  }
+  if (index === live.index) return false;
+  await chrome.tabs.move(live.id, { index });
+  return true;
+}
+
 async function runMenu(info, tab) {
   const raw = String(info.menuItemId);
   const onStrip = raw.startsWith('tab-');
@@ -149,6 +167,8 @@ async function runMenu(info, tab) {
       return flash(tab.id, await mergeHere(tab));
     case 'group-site':
       return flash(tab.id, await groupSite(tab));
+    case 'move-top':
+      return flash(tab.id, await moveTabToTop(tab));
     case 'place': {
       const r = await placeGroups(arg);
       return flash(tab.id, !r.error && !r.failed);
