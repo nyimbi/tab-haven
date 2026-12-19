@@ -3,7 +3,7 @@
 const { spawnSync } = require('child_process');
 const path = require('path');
 
-const files = ['suite.js', 'core.js', 'publish.js'];
+const files = ['suite.js', 'core.js', 'publish.js', 'agent.js'];
 let failed = 0;
 
 for (const file of files) {

@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tab Haven - Agent control</title>
+  <meta name="color-scheme" content="light dark">
+  <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="dashboard.css">
+  <style>
+    .agent-wrap { max-width: 920px; margin: 0 auto; padding: 24px; }
+    .agent-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .agent-card { border: 1px solid var(--line, #3333); border-radius: 12px; padding: 16px; margin: 14px 0; }
+    .agent-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .agent-badge { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: #8883; }
+    .agent-badge.yes { background: #2e7d3255; }
+    .agent-badge.no { background: #c6282855; }
+    table.agent-log { width: 100%; border-collapse: collapse; font-size: 12px; }
+    table.agent-log th, table.agent-log td { text-align: left; padding: 4px 6px; border-bottom: 1px solid #8883; vertical-align: top; }
+    .muted { opacity: .65; }
+    code { font-size: 12px; }
+  </style>
+</head>
+<body>
+  <div class="agent-wrap">
+    <header class="agent-head">
+      <h1>Agent control</h1>
+      <button id="refresh" class="btn">Refresh</button>
+    </header>
+    <p class="muted">Thuon may read and act on a tab only when its site is allowed here, the host permission is granted, and the agent is not paused. Every call is logged. Login, 2FA and CAPTCHA are always handed to you.</p>
+
+    <section class="agent-card">
+      <h2>Current tab</h2>
+      <div class="agent-row">
+        <span id="origin" class="agent-badge">-</span>
+        <span id="state" class="agent-badge">-</span>
+        <button id="allow" class="btn btn-primary">Allow this site</button>
+        <button id="revoke" class="btn">Revoke</button>
+      </div>
+      <p id="title" class="muted"></p>
+    </section>
+
+    <section class="agent-card">
+      <h2>Pause</h2>
+      <div class="agent-row">
+        <label><input id="paused" type="checkbox"> Pause the agent everywhere</label>
+      </div>
+    </section>
+
+    <section class="agent-card">
+      <h2>Allowed sites</h2>
+      <ul id="sites"></ul>
+    </section>
+
+    <section class="agent-card">
+      <h2>Recent actions</h2>
+      <table class="agent-log">
+        <thead><tr><th>Time</th><th>Origin</th><th>Op</th><th>Action</th><th>Outcome</th><th>Note</th></tr></thead>
+        <tbody id="log"></tbody>
+      </table>
+    </section>
+  </div>
+  <script src="shared.js"></script>
+  <script src="agent-ui.js"></script>
+</body>
+</html>

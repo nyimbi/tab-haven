@@ -1,6 +1,6 @@
 'use strict';
 
-importScripts('shared.js', 'core.js', 'db.js');
+importScripts('shared.js', 'core.js', 'db.js', 'agent.js');
 
 const TH = self.TH;
 
