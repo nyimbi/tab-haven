@@ -407,9 +407,19 @@
     quota: 'The key is over its quota. Try again later.',
     network: 'Google could not be reached.',
   };
+  let revealing = false;
+  function hideKey() {
+    $('video-key').type = 'password';
+    $('video-key').value = '';
+    $('video-reveal').textContent = 'Show saved key';
+    $('video-reveal').setAttribute('aria-pressed', 'false');
+    revealing = false;
+  }
   async function videoSettings() {
     const stored = await chrome.storage.local.get(['thGeminiKey', 'thGeminiModel', 'thGithubToken']);
     const allowed = await chrome.permissions.contains({ origins: TH.VIDEO_ORIGINS }).catch(() => false);
+    hideKey();
+    $('video-key').placeholder = stored.thGeminiKey ? 'Key saved. Paste a new one to replace it.' : 'Gemini API key';
     $('video-status').textContent = !stored.thGeminiKey ? 'No key saved.' :
       allowed ? 'Key saved on this machine.' : 'Key saved; website access not granted yet.';
     const select = $('video-model');
@@ -420,12 +430,23 @@
     $('video-gh').placeholder = stored.thGithubToken ? 'GitHub token saved' : 'GitHub token (optional)';
   }
   $('video-save').addEventListener('click', async () => {
-    const key = $('video-key').value.trim();
-    if (!key) return void ($('video-status').textContent = 'Paste a key first.');
-    // The ask has to happen inside the click, before any other await.
-    if (!(await chrome.permissions.request({ origins: TH.VIDEO_ORIGINS }))) return void ($('video-status').textContent = VIDEO_ERRORS['no-permission']);
-    await chrome.storage.local.set({ thGeminiKey: key });
-    $('video-key').value = '';
+    const typed = $('video-key').value.trim();
+    // The permission ask must be the first await: Chrome only prompts inside the click.
+    // The key is saved whatever the answer, so a refused prompt cannot lose it.
+    let allowed = false;
+    let askError = '';
+    try {
+      allowed = await chrome.permissions.request({ origins: TH.VIDEO_ORIGINS });
+    } catch (e) {
+      askError = String((e && e.message) || e);
+    }
+    if (typed) await chrome.storage.local.set({ thGeminiKey: typed });
+    hideKey();
+    const stored = (await chrome.storage.local.get('thGeminiKey')).thGeminiKey || '';
+    if (!stored) return void ($('video-status').textContent = 'Paste a key first.');
+    $('video-key').placeholder = 'Key saved. Paste a new one to replace it.';
+    if (askError) return void ($('video-status').textContent = 'Key saved, but Chrome refused the access request: ' + askError + ' Reload the extension at chrome://extensions and try again.');
+    if (!allowed) return void ($('video-status').textContent = 'Key saved on this machine. Access to Google, Hugging Face and GitHub is still needed: click Save again and choose Allow.');
     $('video-status').textContent = 'Key saved. Asking Google which models it can use…';
     const r = await send({ type: 'videoModels' });
     if (r.error) return void ($('video-status').textContent = (VIDEO_ERRORS[r.error] || 'The key did not work.') + (r.message ? ' ' + r.message : ''));
@@ -446,9 +467,27 @@
     $('video-gh').placeholder = token ? 'GitHub token saved' : 'GitHub token (optional)';
     $('video-status').textContent = token ? 'GitHub token saved.' : 'GitHub token removed.';
   });
+  $('video-reveal').addEventListener('click', async () => {
+    if (revealing) {
+      hideKey();
+      $('video-status').textContent = 'Key hidden.';
+      return;
+    }
+    const stored = (await chrome.storage.local.get('thGeminiKey')).thGeminiKey || '';
+    if (!stored) return void ($('video-status').textContent = 'No key saved.');
+    $('video-key').type = 'text';
+    $('video-key').value = stored;
+    $('video-key').focus();
+    $('video-reveal').textContent = 'Hide key';
+    $('video-reveal').setAttribute('aria-pressed', 'true');
+    revealing = true;
+    $('video-status').textContent = 'The key saved on this machine is shown in the box.';
+  });
   $('video-forget').addEventListener('click', async () => {
+    hideKey();
     await chrome.storage.local.remove(['thGeminiKey', 'thGeminiModel']);
     $('video-model').innerHTML = '<option value="">No model chosen</option>';
+    $('video-key').placeholder = 'Gemini API key';
     $('video-status').textContent = 'Key and model forgotten.';
   });
 

@@ -1652,12 +1652,23 @@ async def check_habits_and_sync(b: Browser, base: str) -> None:
 
 async def check_explain_video(b: Browser, base: str) -> None:
 	page = await b.page('library.html#settings')
-	# A secret is typed into a password field and never shown again.
+	# A secret is typed into a password field, and stays hidden until asked for.
 	assert await page.get_attribute('#video-key', 'type') == 'password'
 	assert await page.get_attribute('#video-keys-link', 'href') == 'https://aistudio.google.com/apikey'
 	await page.wait_for_selector('#video-status:has-text("No key saved.")')
 	await page.evaluate("""async () => {
 		await chrome.storage.local.remove(['thGeminiKey', 'thGeminiModel', 'thGithubToken']);
+		await chrome.storage.local.set({thGeminiKey: 'e2e-secret-key'});
+	}""")
+	await page.reload()
+	await page.wait_for_selector('#video-status:has-text("Key saved")')
+	assert 'Key saved' in (await page.get_attribute('#video-key', 'placeholder')), 'a saved key is not announced'
+	await page.click('#video-reveal')
+	assert await page.get_attribute('#video-key', 'type') == 'text' and await page.input_value('#video-key') == 'e2e-secret-key', 'the saved key cannot be seen'
+	await page.click('#video-reveal')
+	assert await page.get_attribute('#video-key', 'type') == 'password' and await page.input_value('#video-key') == ''
+	await page.evaluate("""async () => {
+		await chrome.storage.local.remove(['thGeminiKey', 'thGeminiModel']);
 		await chrome.storage.local.set({thVideoUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=30s', thVideoTitle: 'AI news for the week'});
 	}""")
 	# A new tab lands on the video view, the way the popup opens it.

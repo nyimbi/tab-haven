@@ -213,7 +213,7 @@ Copies of the four pages that carried the facts above are archived under `source
 * `video-links.js` holds every pure part: video ids, parsing the reply, matching an API answer, the request body, error codes and the resolution loop. It is loaded by the service worker, the library page and the popup, and tested in node with no browser.
 * `video.js` is the service-worker half and adds `videoExplain`, `videoGet` and `videoModels` to the features map.
 * The key, the chosen model and the optional GitHub token are all in `chrome.storage.local`. The plan put the model in `config` with `LOCAL_ONLY`; config only stores booleans, numbers and arrays, so a string would have been discarded by the sanitiser. Keeping all three secrets away from config is simpler and closes the sync risk without touching `keep.js`.
-* `library.js` renders the settings section; the key is written and never read back, so it cannot be shown again. The model list comes from the service worker, so the page never holds the key.
+* `library.js` renders the settings section. The key is saved before the permission ask, so a refused or failed prompt cannot lose it, and **Show saved key** reveals it on request (password field by default, cleared when you leave Settings). The model list comes from the service worker.
 * The library gained a `hashchange` listener: a same-tab link to `library.html#video` (as opposed to a new tab from the popup) previously left the view where it was.
 * The database moved to version 3 for the `videos` store; the existing upgrade path creates missing stores only.
 * Tests: twelve node checks over the helpers, including the GitHub stop-on-403 rule, and one browser check that walks the no-key, Settings link and not-a-video paths without any network call.
