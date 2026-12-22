@@ -158,5 +158,8 @@
     return { open: last ? last.windows.flatMap((w) => w.tabs) : [], archived: archive.filter((e) => on(e.archivedAt)) };
   }
 
-  Object.assign(TH, { titleKey, nearDuplicates, finishedKind, dateBucket, excessTabs, trails, suggestRules, digest, siteReport, shareHtml, relatedTerms, mergeResults, timeline });
+  // Message names allow only letters, digits and underscores.
+  const menuMessage = (id) => 'menu_' + String(id).replace(/[^a-z0-9]/gi, (c) => '_' + c.charCodeAt(0).toString(16));
+
+  Object.assign(TH, { menuMessage, titleKey, nearDuplicates, finishedKind, dateBucket, excessTabs, trails, suggestRules, digest, siteReport, shareHtml, relatedTerms, mergeResults, timeline });
 })(typeof globalThis !== 'undefined' ? globalThis : this);

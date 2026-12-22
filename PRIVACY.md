@@ -17,7 +17,10 @@ Tab Haven helps you find, group, put to sleep, archive and deduplicate browser t
 | Title, address, text and form values of the tab in front | Only on a site you allowed on the Agent page, when Thuon asks. Fields recognised as passwords, one-time codes, PINs or card details are masked | Letting Thuon read the page and act on it |
 | Colors you give tabs, with the tab's address, and your color rules | When you color a tab or add a rule | Keeping the color after a reload or restart. Private tabs are not written down |
 | Agent log: time, site, request and outcome | When a page asks to use agent control | Showing you what was asked; the last 500 entries are kept |
-| Text of web pages | Only if you switch on page text search, or ask to save pages as Markdown or copy a group's links | Searching inside pages, or producing the file or list you asked for |
+| Which page opened which, how often you group a site by hand, how many tabs you open each day, recent bulk actions, window names | While installed | Trails, rule suggestions, the weekly digest and undo. Private tabs are not counted |
+| Saved projects and highlighted passages | When you create them | Reopening projects and finding passages again |
+| Recently closed tabs | Only if you grant the optional recently closed permission | Showing matches when you search |
+| Text of web pages | Only if you switch on page text search or offline copies, or ask to save pages as Markdown or copy a group's links | Searching inside pages, or producing the file or list you asked for |
 
 ## Where it is kept
 
@@ -29,6 +32,10 @@ Removing the extension deletes what it stored. Files you exported, and bookmarks
 
 ## What leaves your device
 
+* Settings and notes sync: off unless you switch it on. It sends your settings, rules and notes, with the notes' page addresses, through Chrome sync to your Google account under Google's privacy policy.
+* Reading list: tabs you send there are kept by Chrome, and sync if Chrome sync is on.
+* Weekly backup: off unless you switch it on. It writes a file to your Downloads folder.
+* Search by meaning: your query goes to the language model built into Chrome, which runs on your device.
 * Saving a page as Markdown: its pictures are requested again from the sites that host them, without your cookies (pictures the page itself can already read are read by the page), and written to your Downloads folder. Nothing is sent anywhere else.
 * Agent control: what Thuon asks for is handed to the Thuon page on your own machine (`127.0.0.1` or `localhost`). What Thuon does with it after that is up to Thuon and its settings. Nothing is handed over for a site you have not allowed, or while the agent is paused.
 * Coloring a tab: the site's icon is fetched again from its own address, without cookies, and redrawn on your device.

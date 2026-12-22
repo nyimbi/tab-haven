@@ -8,7 +8,7 @@ async function createMenus() {
   for (const item of TH.menuItems()) {
     // Older Chrome throws on the tab strip context; the rest of the menus must still appear.
     try {
-      chrome.contextMenus.create(item, () => void chrome.runtime.lastError);
+      chrome.contextMenus.create({ ...item, title: chrome.i18n.getMessage(TH.menuMessage(item.id)) || item.title }, () => void chrome.runtime.lastError);
     } catch (e) {
       if (!item.contexts.includes('tab')) throw e;
     }
@@ -202,7 +202,7 @@ async function runMenu(info, tab) {
       return flash(tab.id, !result.error && !result.failed);
     }
     case 'highlight':
-      return flash(tab.id, await saveHighlight(TH.tabUrl(tab), tab.title, info.selectionText));
+      return flash(tab.id, !tab.incognito && await saveHighlight(TH.tabUrl(tab), tab.title, info.selectionText));
     case 'share-group':
       return flash(tab.id, await shareGroup(tab).catch(() => false));
     case 'save-markdown':

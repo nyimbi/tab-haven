@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="library.css">
 </head>
 <body class="lib">
+  <a class="skip" href="#main">Skip to content</a>
   <header>
     <h1>Tab <span class="serif">Haven</span> Library</h1>
     <nav aria-label="Library sections">
@@ -20,6 +21,7 @@
       <button class="pill" data-nav="projects">Projects</button>
       <button class="pill" data-nav="windows">Windows</button>
       <button class="pill" data-nav="history">History</button>
+      <button class="pill" data-nav="insights">Insights</button>
       <button class="pill" data-nav="timeline">Timeline</button>
       <button class="pill" data-nav="highlights">Highlights</button>
       <button class="pill" data-nav="snoozed">Snoozed</button>
@@ -34,7 +36,7 @@
     </div>
   </header>
 
-  <main>
+  <main id="main" tabindex="-1">
     <section class="panel" data-view="search">
       <input id="q" class="text-input wide" type="search" placeholder="Search open tabs, archive, notes, history, bookmarks" aria-label="Search everything" autocomplete="off">
       <div class="inline-form">
@@ -110,6 +112,10 @@
     <section class="panel" data-view="highlights" hidden>
       <p class="muted">Select text on any page, right-click and choose "Save highlight".</p>
       <ul id="highlight-list" class="rows"></ul>
+    </section>
+
+    <section class="panel" data-view="insights" hidden>
+      <div id="insights"></div>
     </section>
 
     <section class="panel" data-view="snoozed" hidden>
@@ -203,6 +209,19 @@
       </div>
       <label class="muted" for="text-exclude">Never save text from these domains (one per line). Add your bank, health and work sites.</label>
       <textarea id="text-exclude" class="text-input wide" rows="5" data-setting="textExclude"></textarea>
+
+      <h2 class="table-title">Keeping the pile down</h2>
+      <div class="inline-form">
+        <label class="check-label"><input type="checkbox" data-setting="tabBudgetEnabled"> Warn me past</label>
+        <input class="num-input" type="number" min="1" max="1000" data-setting="tabBudget" aria-label="Tab budget per window"> tabs in a window
+      </div>
+      <div class="inline-form">
+        <label class="check-label"><input type="checkbox" data-setting="sleepCollapsedEnabled"> Sleep the tabs of groups collapsed for</label>
+        <input class="num-input" type="number" min="1" max="1440" data-setting="sleepCollapsedMinutes" aria-label="Minutes collapsed"> minutes
+      </div>
+      <label class="muted" for="dupe-allow">Domains where duplicate tabs are fine (one per line).</label>
+      <textarea id="dupe-allow" class="text-input wide" rows="3" data-setting="dupeWhitelist"></textarea>
+      <p><a href="dashboard.html">Group rules</a> · <a href="agent.html" target="_blank">Agent control</a> · <a href="welcome.html" target="_blank">Welcome tour</a></p>
 
       <h2 class="table-title">Keeping copies</h2>
       <div class="inline-form">

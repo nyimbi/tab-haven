@@ -1,0 +1,251 @@
+{
+  "extName": {
+    "message": "Tab Haven"
+  },
+  "extDescription": {
+    "message": "Search, group, sleep, archive and dedupe hundreds of tabs."
+  },
+  "menu_tab_2darchive": {
+    "message": "Archive"
+  },
+  "menu_tab_2dmove_2dtop": {
+    "message": "Move to top"
+  },
+  "menu_tab_2dsnooze": {
+    "message": "Snooze"
+  },
+  "menu_tab_2dsnooze_3alater": {
+    "message": "In 3 hours"
+  },
+  "menu_tab_2dsnooze_3atomorrow": {
+    "message": "Tomorrow 9:00"
+  },
+  "menu_tab_2dsnooze_3amonday": {
+    "message": "Monday 9:00"
+  },
+  "menu_tab_2dsnooze_3aweek": {
+    "message": "In a week"
+  },
+  "menu_tab_2dsort": {
+    "message": "Sort this tab group"
+  },
+  "menu_tab_2dsort_3atitle": {
+    "message": "Title, A to Z"
+  },
+  "menu_tab_2dsort_3adomain": {
+    "message": "Website, A to Z"
+  },
+  "menu_tab_2dsort_3arecent": {
+    "message": "Recently used first"
+  },
+  "menu_tab_2dsort_3astale": {
+    "message": "Longest unused first"
+  },
+  "menu_tab_2dsort_3anewest": {
+    "message": "Newest first"
+  },
+  "menu_tab_2dsort_3aoldest": {
+    "message": "Oldest first"
+  },
+  "menu_tab_2dungrouped": {
+    "message": "Group ungrouped tabs"
+  },
+  "menu_tab_2dungrouped_3asite": {
+    "message": "By website"
+  },
+  "menu_tab_2dungrouped_3aone": {
+    "message": "All into one group"
+  },
+  "menu_tab_2dungrouped_3adate": {
+    "message": "By date opened"
+  },
+  "menu_tab_2dcolor": {
+    "message": "Color"
+  },
+  "menu_tab_2dcolor_3a_23d93025": {
+    "message": "Red"
+  },
+  "menu_tab_2dcolor_3a_23e8710a": {
+    "message": "Orange"
+  },
+  "menu_tab_2dcolor_3a_23f2b600": {
+    "message": "Yellow"
+  },
+  "menu_tab_2dcolor_3a_23188038": {
+    "message": "Green"
+  },
+  "menu_tab_2dcolor_3a_231a73e8": {
+    "message": "Blue"
+  },
+  "menu_tab_2dcolor_3a_239334e6": {
+    "message": "Purple"
+  },
+  "menu_tab_2dcolor_3a_23202124": {
+    "message": "Black"
+  },
+  "menu_tab_2dcolor_3acustom": {
+    "message": "Custom…"
+  },
+  "menu_tab_2dcolor_3anone": {
+    "message": "No color"
+  },
+  "menu_tab_2dgroups": {
+    "message": "Tab groups"
+  },
+  "menu_tab_2dshare_2dgroup": {
+    "message": "Save group as a web page"
+  },
+  "menu_tab_2dsubgroup": {
+    "message": "New subgroup…"
+  },
+  "menu_tab_2dgroup_2dsite": {
+    "message": "Group tabs from this website"
+  },
+  "menu_tab_2dmerge_2dhere": {
+    "message": "Merge this window's groups into this one"
+  },
+  "menu_tab_2dcollapse_2dgroups": {
+    "message": "Collapse all"
+  },
+  "menu_tab_2dexpand_2dgroups": {
+    "message": "Expand all"
+  },
+  "menu_tab_2dplace_3afirst": {
+    "message": "Move all groups to the start"
+  },
+  "menu_tab_2dplace_3alast": {
+    "message": "Move all groups to the end"
+  },
+  "menu_archive": {
+    "message": "Archive this tab"
+  },
+  "menu_snooze": {
+    "message": "Snooze this tab"
+  },
+  "menu_snooze_3alater": {
+    "message": "In 3 hours"
+  },
+  "menu_snooze_3atomorrow": {
+    "message": "Tomorrow 9:00"
+  },
+  "menu_snooze_3amonday": {
+    "message": "Monday 9:00"
+  },
+  "menu_snooze_3aweek": {
+    "message": "In a week"
+  },
+  "menu_sort": {
+    "message": "Sort this tab group"
+  },
+  "menu_sort_3atitle": {
+    "message": "Title, A to Z"
+  },
+  "menu_sort_3adomain": {
+    "message": "Website, A to Z"
+  },
+  "menu_sort_3arecent": {
+    "message": "Recently used first"
+  },
+  "menu_sort_3astale": {
+    "message": "Longest unused first"
+  },
+  "menu_sort_3anewest": {
+    "message": "Newest first"
+  },
+  "menu_sort_3aoldest": {
+    "message": "Oldest first"
+  },
+  "menu_ungrouped": {
+    "message": "Group ungrouped tabs"
+  },
+  "menu_ungrouped_3asite": {
+    "message": "By website"
+  },
+  "menu_ungrouped_3aone": {
+    "message": "All into one group"
+  },
+  "menu_ungrouped_3adate": {
+    "message": "By date opened"
+  },
+  "menu_color": {
+    "message": "Color this tab"
+  },
+  "menu_color_3a_23d93025": {
+    "message": "Red"
+  },
+  "menu_color_3a_23e8710a": {
+    "message": "Orange"
+  },
+  "menu_color_3a_23f2b600": {
+    "message": "Yellow"
+  },
+  "menu_color_3a_23188038": {
+    "message": "Green"
+  },
+  "menu_color_3a_231a73e8": {
+    "message": "Blue"
+  },
+  "menu_color_3a_239334e6": {
+    "message": "Purple"
+  },
+  "menu_color_3a_23202124": {
+    "message": "Black"
+  },
+  "menu_color_3acustom": {
+    "message": "Custom…"
+  },
+  "menu_color_3anone": {
+    "message": "No color"
+  },
+  "menu_save_2dmarkdown": {
+    "message": "Save page as Markdown"
+  },
+  "menu_copy_2dgroup": {
+    "message": "Copy this tab group's links"
+  },
+  "menu_share_2dgroup": {
+    "message": "Save this tab group as a web page"
+  },
+  "menu_highlight": {
+    "message": "Save highlight"
+  },
+  "menu_collapse_2dgroups": {
+    "message": "Collapse all tab groups"
+  },
+  "menu_expand_2dgroups": {
+    "message": "Expand all tab groups"
+  },
+  "menu_whitelist": {
+    "message": "Allow duplicates of this site"
+  },
+  "menu_no_2darchive": {
+    "message": "Never auto-archive this site"
+  },
+  "menu_save_2dlink": {
+    "message": "Save link to Tab Haven archive"
+  },
+  "menu_open_2ddashboard": {
+    "message": "Open dashboard"
+  },
+  "menu_open_2dlibrary": {
+    "message": "Open Library"
+  },
+  "menu_open_2dpanel": {
+    "message": "Open side panel"
+  },
+  "menu_close_2ddupes": {
+    "message": "Close duplicate tabs"
+  },
+  "menu_sleep_2dinactive": {
+    "message": "Sleep inactive tabs in this window"
+  },
+  "menu_all_2dgroups": {
+    "message": "All tab groups"
+  },
+  "menu_collapse_2dgroups_3atoolbar": {
+    "message": "Collapse all"
+  },
+  "menu_expand_2dgroups_3atoolbar": {
+    "message": "Expand all"
+  }
+}

@@ -568,11 +568,10 @@ async function exportData() {
 
 async function importData(text) {
   const data = TH.parseBackup(text);
-  // Debugger use and page indexing are consents; an imported file cannot give them.
+  // What runs, reads pages or leaves this machine is a consent; an imported file cannot give it.
   if (data.config) {
     const current = await readConfig();
-    await applyConfig({ ...data.config, heapEnabled: current.heapEnabled, textIndexEnabled: current.textIndexEnabled,
-      autoArchiveEnabled: current.autoArchiveEnabled, bookmarkMirror: current.bookmarkMirror });
+    await applyConfig({ ...data.config, ...Object.fromEntries(LOCAL_ONLY.map((k) => [k, current[k]])) });
   }
   await dataQueue(async () => {
     // Remember which entries already have a bookmark copy on this machine.

@@ -409,8 +409,13 @@
   function show(name) {
     view = Object.hasOwn(LOADERS, name) ? name : 'search';
     document.querySelectorAll('[data-view]').forEach((s) => { s.hidden = s.dataset.view !== view; });
-    document.querySelectorAll('[data-nav]').forEach((b) => b.classList.toggle('active', b.dataset.nav === view));
+    document.querySelectorAll('[data-nav]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.nav === view);
+      if (b.dataset.nav === view) b.setAttribute('aria-current', 'page');
+      else b.removeAttribute('aria-current');
+    });
     history.replaceState(null, '', location.pathname + location.search + '#' + view);
+    document.title = view[0].toUpperCase() + view.slice(1) + ' · Tab Haven';
     LOADERS[view]().catch((e) => toast(String(e.message || e)));
   }
   document.querySelectorAll('[data-nav]').forEach((b) => b.addEventListener('click', () => show(b.dataset.nav)));

@@ -66,6 +66,7 @@ class Browser:
 	def __init__(self, p, ext: str, profile: str) -> None:
 		self.p, self.ext, self.profile = p, ext, profile
 		self.errors: list[str] = []
+		self.welcomed = False
 
 	async def __aenter__(self) -> 'Browser':
 		options = {'headless': False, 'accept_downloads': True, 'ignore_default_args': ['--disable-extensions'],
@@ -77,6 +78,13 @@ class Browser:
 		self.worker = worker
 		self.root = f'chrome-extension://{worker.url.split("/")[2]}/'
 		self.home = await self.page('dashboard.html')
+		for _ in range(20):
+			welcome = [p for p in self.ctx.pages if p.url.endswith('welcome.html')]
+			if welcome:
+				self.welcomed = True
+				await welcome[0].close()
+				break
+			await self.home.wait_for_timeout(100)
 		return self
 
 	async def __aexit__(self, *exc) -> None:
@@ -1533,6 +1541,10 @@ async def check_keeping(b: Browser, base: str) -> None:
 	assert (await b.send({'type': 'backupNow'}))['ok']
 	exported = await b.send({'type': 'exportData'})
 	assert exported['highlights'], exported.keys()
+	exported['config'] |= {'syncEnabled': True, 'autoBackupEnabled': True, 'offlineCopyEnabled': True}
+	await b.send({'type': 'importData', 'text': json.dumps(exported)})
+	config = (await b.send({'type': 'getState'}))['config']
+	assert not (config['syncEnabled'] or config['autoBackupEnabled'] or config['offlineCopyEnabled']), 'an imported file gave consent'
 
 	later = await b.open(base + 'story.html?k1')
 	sent = await b.send({'type': 'readLater', 'tabIds': [later]})
@@ -1560,6 +1572,22 @@ async def check_keeping(b: Browser, base: str) -> None:
 		if view == 'archive':
 			await page.click('[data-read]')
 			await page.wait_for_selector('.saved-text')
+		await page.close()
+
+
+async def check_insights(b: Browser, base: str) -> None:
+	ev = b.worker.evaluate
+	assert b.welcomed, 'the welcome page did not open on install'
+	assert await ev('() => chrome.i18n.getMessage("menu_archive")') == 'Archive this tab'
+	assert await ev('() => chrome.runtime.getManifest().name') == 'Tab Haven'
+	await b.open(base + 'story.html?i0')
+	report = await b.send({'type': 'insights'})
+	assert report['opened'] >= 1 and report['open'] >= 2 and any(s['site'] == '127.0.0.1' for s in report['sites']), report
+	for name, wanted in (('library.html#insights', 'table.sites tbody tr'), ('library.html#settings', '#dupe-allow'), ('welcome.html', 'a.btn-primary')):
+		page = await b.page(name)
+		await page.wait_for_selector(wanted)
+		if 'library' in name:
+			assert await page.get_attribute('[data-nav].active', 'aria-current') == 'page'
 		await page.close()
 
 
@@ -1655,7 +1683,7 @@ async def main() -> None:
 					checks = [functools.partial(check_groups_and_memory, memory=memory)]
 					if not memory:
 						checks += [check_archive, check_auto_archive_and_triage, check_notes_snooze_nudge_search,
-							check_text_snapshots_bookmarks_backup, check_mirror_and_organizer, check_links_and_topics, check_group_sorting, check_menus, check_page_markdown, check_page_pictures, check_hostile_pictures, check_add_to_group, check_layout, check_group_placing, check_merge_groups, check_archive_shortcut, check_tab_menu, check_no_page_lost, check_agent, check_review_fixes, check_tab_color, check_subgroups, check_group_ungrouped, check_tidy, check_organise, check_keeping, check_store_build, check_pages, check_updates]
+							check_text_snapshots_bookmarks_backup, check_mirror_and_organizer, check_links_and_topics, check_group_sorting, check_menus, check_page_markdown, check_page_pictures, check_hostile_pictures, check_add_to_group, check_layout, check_group_placing, check_merge_groups, check_archive_shortcut, check_tab_menu, check_no_page_lost, check_agent, check_review_fixes, check_tab_color, check_subgroups, check_group_ungrouped, check_tidy, check_organise, check_keeping, check_insights, check_store_build, check_pages, check_updates]
 					for check in checks:
 						await check(b, base)
 						print('ok', getattr(check, '__name__', 'groups_and_memory'), 'memory' if memory else '')

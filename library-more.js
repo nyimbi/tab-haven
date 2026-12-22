@@ -180,4 +180,25 @@
       if (session) session.destroy();
     }
   });
+
+  // ---------- insights ----------
+  async function showInsights(measure) {
+    const r = await send({ type: 'insights', measure });
+    const sites = r.sites.slice(0, 30).map((s) => '<tr><th scope="row">' + esc(s.site) + '</th><td>' + s.awake + '</td><td>' + s.asleep + '</td><td>' + (s.bytes ? esc(TH.formatBytes(s.bytes)) : '') + '</td></tr>').join('');
+    $('insights').innerHTML = '<h2 class="table-title">The last seven days</h2><p>' + r.opened + ' tabs opened, ' + r.archived + ' archived, ' + r.open + ' open now.</p>' +
+      section('Open for a week and never looked at', r.untouched.map((t) => tabRow(t, false)).join(''), button('archive', 'Archive ticked')) +
+      '<h2 class="table-title">Memory by site</h2><table class="sites"><thead><tr><th scope="col">Site</th><th scope="col">Awake</th><th scope="col">Asleep</th><th scope="col">Script memory</th></tr></thead><tbody>' + sites + '</tbody></table>' +
+      (r.canMeasure ? button('measure', 'Measure memory') : '<p class="muted">Memory per tab can be measured once switched on from the dashboard.</p>');
+  }
+  views.insights = () => showInsights(false);
+  $('insights').addEventListener('click', async (e) => {
+    const el = e.target.closest('[data-action]');
+    if (!el) return;
+    if (el.dataset.action === 'measure') return showInsights(true);
+    const tabIds = ticked(el);
+    if (!tabIds.length) return window.LibraryUI.toast('Tick some tabs first.');
+    const r2 = await send({ type: 'archiveTabs', tabIds });
+    window.LibraryUI.toast('Archived ' + r2.archived + ' tabs.', r2.batchId);
+    window.LibraryUI.reload();
+  });
 })();

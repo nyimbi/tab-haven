@@ -178,6 +178,18 @@ The catch: Chrome only offers it to [fairly capable computers](https://developer
 
 Open **Tools > Sort tabs within groups**, choose one group or all of them, and pick an order: title, website, recently used, longest unused, newest or oldest. The tabs shuffle in your actual tab strip while the groups stay put. **Undo** puts them back. The side panel offers the same orders on each group.
 
+## Interlude: housekeeping that does itself (mostly)
+
+All of these live in the **Library**.
+
+**Cutting the pile.** **Triage > Weekly review** deals twenty old tabs, one card at a time: keep, archive, snooze or close. **Tidy** lists pages that look like copies of each other, pages you're probably done with (search results, sign-in screens, meeting links, receipts) and trails of tabs that opened one another. Set a tab budget in **Settings** and the toolbar icon warns you when a window goes over.
+
+**Keeping your place.** **Projects** saves a window's tabs and groups under a name, so you can close the lot and bring it back later. **Windows** names your windows and moves tabs and groups between them. **History** undoes recent bulk actions. **Timeline** shows what was open on a given day.
+
+**Keeping copies.** Select text on a page, right-click and choose **Save highlight**. **Settings** can write a backup file every week, keep the text of pages you archive, and sync settings and notes through Chrome. Sync needs the same extension ID on both computers, so it works with the store version, not with a copy loaded from source. **Tidy** can send tabs to Chrome's reading list, and any group can be saved as a plain web page of links.
+
+**The rest.** **Insights** shows the week in numbers and which sites hold the most tabs. **Search by meaning** asks Chrome's built-in model for related words, where Chrome has one. To jump back to the tab you were just on, give **Go back to the tab you were just on** a shortcut at `chrome://extensions/shortcuts`.
+
 ## Interlude: the right-click shortcuts
 
 Most of this is also a right-click away.

@@ -264,7 +264,34 @@ async function undoAction(id) {
   return { ok: true };
 }
 
+// ---------- digest and memory ----------
+function countOpened() {
+  return habitQueue(async () => {
+    const { thOpened = {} } = await chrome.storage.local.get('thOpened');
+    const day = new Date().toISOString().slice(0, 10);
+    thOpened[day] = (thOpened[day] || 0) + 1;
+    await chrome.storage.local.set({ thOpened: Object.fromEntries(Object.entries(thOpened).sort().slice(-14)) });
+  });
+}
+
+async function insights(measure) {
+  const [tabs, ages, archive, { thOpened = {} }, cfg, canMeasure] = await Promise.all([
+    chrome.tabs.query({ windowType: 'normal' }), refreshAges(), DB.all('archive'), chrome.storage.local.get('thOpened'), readConfig(), hasDebuggerPermission()]);
+  const mine = tabs.filter((t) => !t.incognito);
+  const heap = {};
+  if (measure && canMeasure && cfg.heapEnabled) {
+    const { results } = await measureHeapForTabs(mine.filter((t) => !t.discarded).map((t) => t.id));
+    for (const [id, r] of Object.entries(results)) heap[id] = r.usedSize || 0;
+  }
+  const d = TH.digest({ opened: thOpened, archive, tabs: mine, ages }, Date.now());
+  return {
+    ...d, untouched: d.untouched.map((t) => ({ id: t.id, title: t.title, url: TH.tabUrl(t) })),
+    sites: TH.siteReport(mine, heap), canMeasure: canMeasure && cfg.heapEnabled
+  };
+}
+
 Object.assign(FEATURES, {
+  insights: (m) => insights(m.measure),
   saveProject: (m) => saveProject(m.name, m.windowId, m.putAway),
   openProject: (m) => openProject(m.id),
   deleteProject: (m) => DB.delMany('projects', [m.id]).then(() => ({ ok: true })),
@@ -285,6 +312,7 @@ Object.assign(FEATURES, {
 chrome.tabs.onCreated.addListener((tab) => {
   if (tab.openerTabId != null && tab.pendingUrl && !tab.incognito) recordTrail(tab.id, tab.pendingUrl, tab.openerTabId).catch(console.error);
   updateBudgetBadge().catch(console.error);
+  if (!tab.incognito) countOpened().catch(console.error);
 });
 chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
   const url = change.url || (change.status === 'complete' && tab.url);
@@ -306,5 +334,8 @@ chrome.tabs.onUpdated.addListener((tabId, change) => {
 chrome.tabGroups.onUpdated.addListener((group) => { noteCollapsed(group).catch(console.error); });
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === MINUTE_ALARM) sleepCollapsed(Date.now()).catch(console.error);
+});
+chrome.runtime.onInstalled.addListener(({ reason }) => {
+  if (reason === 'install') chrome.tabs.create({ url: chrome.runtime.getURL('welcome.html') });
 });
 chrome.action.setBadgeBackgroundColor({ color: '#A06A2C' });

@@ -16,6 +16,7 @@ function stage(outDir) {
   const files = fs.readdirSync(ROOT).filter((f) => RUNTIME.test(f) && !CHECKOUT_ONLY.has(f))
     .concat('LICENSE', ['16', '32', '48', '128'].map((n) => 'icons/' + n + '.png'), 'icons/icon.svg');
   for (const f of files) fs.copyFileSync(path.join(ROOT, f), path.join(outDir, f));
+  fs.cpSync(path.join(ROOT, '_locales'), path.join(outDir, '_locales'), { recursive: true });
   // The store listing wants artwork with a transparent margin.
   fs.copyFileSync(path.join(ROOT, 'icons', 'store-128.png'), path.join(outDir, 'icons', '128.png'));
   for (const f of files.filter((n) => n.endsWith('.html'))) {
@@ -27,7 +28,7 @@ function stage(outDir) {
   // Hide the memory section; its elements stay so the dashboard script is unchanged.
   const page = path.join(outDir, 'dashboard.html');
   fs.writeFileSync(page, fs.readFileSync(page, 'utf8').replace(/<!-- memory:start -->\s*<details>/, '<details hidden>'));
-  return { manifest, files: files.concat('manifest.json') };
+  return { manifest, files: files.concat('manifest.json', '_locales/en/messages.json') };
 }
 
 function build() {
