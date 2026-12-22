@@ -188,7 +188,7 @@ All of these live in the **Library**.
 
 **Keeping copies.** Select text on a page, right-click and choose **Save highlight**. **Settings** can write a backup file every week, keep the text of pages you archive, and sync settings and notes through Chrome. Sync needs the same extension ID on both computers, so it works with the store version, not with a copy loaded from source. **Tidy** can send tabs to Chrome's reading list, and any group can be saved as a plain web page of links.
 
-**The rest.** **Insights** shows the week in numbers and which sites hold the most tabs. **Search by meaning** asks Chrome's built-in model for related words, where Chrome has one. To jump back to the tab you were just on, give **Go back to the tab you were just on** a shortcut at `chrome://extensions/shortcuts`.
+**The rest.** **Insights** shows the week in numbers and which sites hold the most tabs. **Search by meaning** shows the keyword matches, then asks Chrome's built-in model which of them are actually about what you typed and puts those first, falling back to related words if it will not rank. Where Chrome has no model it says so and shows the keyword matches. To jump back to the tab you were just on, give **Go back to the tab you were just on** a shortcut at `chrome://extensions/shortcuts`.
 
 ## Interlude: the right-click shortcuts
 

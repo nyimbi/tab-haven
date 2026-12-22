@@ -34,7 +34,7 @@ Removing the extension deletes what it stored. Files you exported, and bookmarks
 * Settings and notes sync: off unless you switch it on. It sends your settings, rules, and notes, with the addresses of the pages they belong to (including pages whose note you deleted), through Chrome sync to your Google account under Google's privacy policy.
 * Reading list: tabs you send there are kept by Chrome, and sync if Chrome sync is on.
 * Weekly backup: off unless you switch it on. It writes a file to your Downloads folder.
-* Search by meaning: your query goes to the language model built into Chrome, which runs on your device.
+* Search by meaning: your query and the titles of the pages that match it go to the language model built into Chrome, which runs on your device. Chrome downloads that model itself the first time (a few GB); tab-haven asks before starting that.
 * Saving a page as Markdown: its pictures are requested again from the sites that host them, without your cookies (pictures the page itself can already read are read by the page), and written to your Downloads folder. Nothing is sent anywhere else.
 * Agent control: what Thuon asks for is handed to the Thuon page on your own machine (`127.0.0.1` or `localhost`). What Thuon does with it after that is up to Thuon and its settings. Nothing is handed over for a site you have not allowed, or while the agent is paused.
 * Coloring a tab: the site's icon is fetched again from its own address, without cookies, and redrawn on your device.

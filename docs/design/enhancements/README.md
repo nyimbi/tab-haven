@@ -14,7 +14,7 @@ Goal: build ideas 1 to 6 and 8 to 28 from the list of 28. Idea 7 (command palett
 | 6 | Trails: tabs grouped by the tab that opened them; group or archive a trail | child of a child joins the trail |
 | 8 | Shortcut returns to the previous tab, across windows | |
 | 9 | Dropped: Chrome tab search lists recently closed tabs | |
-| 10 | Search by meaning: on-device Prompt API adds related words | says so when the model is absent |
+| 10 | Search by meaning: on-device Prompt API ranks keyword matches, related words as fallback | says so when the model is absent or still downloading |
 | 11 | Timeline: what was open and what was archived on a day | |
 | 12 | Projects: save a window's tabs and groups, put away, reopen | groups come back |
 | 13 | After three manual groupings of a site, suggest a rule | accepting adds the rule |

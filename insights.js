@@ -141,6 +141,16 @@
   const relatedTerms = (reply) => Array.from(new Set(String(reply || '').toLowerCase().split(/[,\n;]+/)
     .map((w) => w.replace(/^[\s\d.)*-]+|[\s."'*]+$/g, '')).filter((w) => w.length > 2 && w.length < 30))).slice(0, 8);
 
+  // The model's reply to "which of these are relevant" is numbers; they become positions.
+  const parseRanking = (reply, count) => Array.from(new Set((String(reply || '').match(/\d+/g) || [])
+    .map((n) => Number(n) - 1).filter((n) => n >= 0 && n < count)));
+
+  // Pages the model ranked first, in its order, then everything else as it was found.
+  function reorder(hits, order) {
+    const seen = new Set(order);
+    return [...order.map((i) => hits[i]).filter(Boolean), ...hits.filter((h, i) => !seen.has(i))];
+  }
+
   // Results of several searches, best first; a page found by more of them ranks higher.
   function mergeResults(lists, limit) {
     const byKey = new Map();
@@ -197,5 +207,5 @@
     };
   }
 
-  Object.assign(TH, { mergeNotes, parseLinkList, menuMessage, titleKey, nearDuplicates, finishedKind, dateBucket, excessTabs, trails, suggestRules, digest, siteReport, shareHtml, relatedTerms, mergeResults, timeline });
+  Object.assign(TH, { mergeNotes, parseLinkList, menuMessage, titleKey, nearDuplicates, finishedKind, dateBucket, excessTabs, trails, suggestRules, digest, siteReport, shareHtml, relatedTerms, mergeResults, parseRanking, reorder, timeline });
 })(typeof globalThis !== 'undefined' ? globalThis : this);
