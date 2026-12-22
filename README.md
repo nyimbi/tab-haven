@@ -181,11 +181,19 @@ On the tab strip, Chrome tucks these under a Tab Haven entry. Older versions of 
 
 ## Chapter 5: Attack of the clones
 
-Tab Haven knows that two addresses can be the same page in a false moustache. It ignores tracking junk (`utm_*`, `fbclid`, `gclid` and friends), `www.`, the order of the parameters and the `#fragment`.
+Tab Haven knows that two addresses can be the same page in a false moustache. It ignores tracking junk (`utm_*`, `fbclid`, `gclid` and friends), `www.`, the order of the parameters and a plain `#anchor`. A fragment that is really an app's route (`#/settings`, `#inbox/…`) counts, so two mail threads are two pages. So does `?ref=`, which some sites use to pick what you see.
 
 When you close duplicates you choose the survivor: the most recent, the oldest, or the pinned or active one. Active and pinned tabs are never closed. Select some tabs first and only those are judged.
 
-Some sites are *meant* to be open twice, or use the `#fragment` to tell pages apart. Put them on the **Duplicate whitelist** (under **Tools**) and they're left in peace, subdomains and all.
+Some sites are *meant* to be open twice. Put them on the **Duplicate whitelist** (under **Tools**) and they're left in peace, subdomains and all.
+
+A private tab is never counted as a copy of a normal one.
+
+## Interlude: letting Thuon drive
+
+If you run Thuon on your machine, it can read and act on the tab in front, on sites you have approved. Click **Agent** in the popup to open the control page: allow or revoke the site you were just on, pause everything, and read the log of what was asked.
+
+The rules are strict on purpose. Only pages served from Thuon's address (`127.0.0.1:5111` or `localhost:5111`, which you can change) may ask. They can look, act, list your approved sites and hit pause. Allowing a site, reading the log or lifting the pause can only be done by you, on Tab Haven's own page. Passwords, one-time codes and card fields are never read or typed.
 
 ## Chapter 6: Taking it with you
 
@@ -255,10 +263,11 @@ Change the first four at `chrome://extensions/shortcuts`, and look there if one 
 | `contextMenus` | The right-click menu items |
 | `activeTab`, `scripting` | Saving a page as Markdown, copying a group's links, and reading page text if you opt in to that |
 | `history`, `bookmarks` | Optional: searching them, and mirroring, cleaning and organizing bookmarks |
-| Website access | Optional: page text search, link checks, and saving several pages at once |
+| Website access | Optional: page text search, link checks, saving several pages at once, and the sites you let Thuon use |
+| `localhost`, `127.0.0.1` | Where Thuon's page lives, so it can talk to the extension |
 | `debugger` | Only if you opt in to memory measurement |
 
-No analytics, no servers, and your tab list isn't sent anywhere. The only network requests it makes are to show favicons from the address Chrome reports, to check links when you ask, and to ask GitHub about updates when you press the button (that request names the commit you're on, nothing about you or your tabs).
+No analytics, no servers, and your tab list isn't sent anywhere. If you allow a site for Thuon, the text of that page goes to Thuon when it asks. The only network requests it makes are to show favicons from the address Chrome reports, to check links when you ask, and to ask GitHub about updates when you press the button (that request names the commit you're on, nothing about you or your tabs).
 
 The formal version is in the [privacy policy](PRIVACY.md).
 
@@ -291,6 +300,7 @@ The browser test can't accept permission prompts or type in the address bar, and
 | `background.js` | Service worker: tab actions, auto-sleep, rules, memory readings |
 | `features.js`, `db.js` | Archive, search, snooze, snapshots, opt-in features and the local database |
 | `menus.js`, `page-markdown.js` | Right-click menus and the page to Markdown converter |
+| `agent*.js`, `agent.html`, `thuon-bridge.js` | Agent control for Thuon |
 | `update-ui.js` | Update check and reload |
 | `organizer.js`, `bookmarks-ui.js` | Bookmark mirror, organizer and folder browser |
 | `dashboard.*`, `popup.*` | The big table and the little window |

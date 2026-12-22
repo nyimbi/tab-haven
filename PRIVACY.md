@@ -1,6 +1,6 @@
 # Tab Haven privacy policy
 
-Last updated: 5 December 2026
+Last updated: 22 December 2026
 
 Tab Haven helps you find, group, put to sleep, archive and deduplicate browser tabs. It has no accounts, analytics or advertising, and its developer runs no server for it. Your data is not sent to the developer.
 
@@ -14,6 +14,8 @@ Tab Haven helps you find, group, put to sleep, archive and deduplicate browser t
 | Snapshots of the addresses in your windows | Automatically (you can switch this off) or when you take one | Getting windows back |
 | Browsing history | Only if you grant the optional history permission | Showing matches when you search. Tab Haven does not keep a copy of your history |
 | Bookmarks | Only if you grant the optional bookmarks permission | Searching, checking, organizing and mirroring bookmarks |
+| Title, address, text and form values of the tab in front | Only on a site you allowed on the Agent page, when Thuon asks. Passwords, one-time codes and card fields are masked | Letting Thuon read the page and act on it |
+| Agent log: time, site, request and outcome | When a page asks to use agent control | Showing you what was asked; the last 500 entries are kept |
 | Text of web pages | Only if you switch on page text search, or ask to save pages as Markdown or copy a group's links | Searching inside pages, or producing the file or list you asked for |
 
 ## Where it is kept
@@ -26,6 +28,7 @@ Removing the extension deletes what it stored. Files you exported, and bookmarks
 
 ## What leaves your device
 
+* Agent control: what Thuon asks for is handed to the Thuon page on your own machine (`127.0.0.1` or `localhost`, or another address you enter). What Thuon does with it after that is up to Thuon and its settings. Nothing is handed over for a site you have not allowed, or while the agent is paused.
 * Link checks: when you ask Tab Haven to check bookmarks, your browser contacts those addresses, without cookies, to see whether they still respond.
 * Tab lists display each tab's icon from the address Chrome reports for it.
 * If you use the bookmark mirror or organizer and have Chrome sync switched on, Chrome syncs those bookmarks with your Google account under Google's privacy policy.
