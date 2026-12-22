@@ -608,7 +608,7 @@ async function pageMarkdown(tabId) {
     await chrome.scripting.executeScript({ target: { tabId }, files: ['page-markdown.js'] });
     const [frame] = await chrome.scripting.executeScript({ target: { tabId }, func: () => globalThis.thPageMarkdown() });
     const page = frame && frame.result;
-    return page ? withPictures(page) : { error: 'The page returned nothing.' };
+    return page ? withPictures(page, tabId) : { error: 'The page returned nothing.' };
   } catch (e) {
     return { error: String((e && e.message) || e) };
   }
@@ -649,16 +649,30 @@ async function filePicture(data, folder) {
 }
 
 // Puts each picture under its label: a file in the page's folder, else its data, else its address.
-async function withPictures({ images, limit, budget, total, ...page }) {
+async function withPictures({ images, extra, limit, budget, total, ...page }, tabId) {
   const missing = images.filter((i) => !i.data);
-  const fetched = await Promise.all(missing.map((i) => fetchPicture(i.url, limit)));
+  const fetched = [];
+  for (let n = 0; n < missing.length; n += 6) {
+    fetched.push(...await Promise.all(missing.slice(n, n + 6).map((i) => fetchPicture(i.url, limit))));
+  }
   missing.forEach((item, n) => {
     if (total + fetched[n].length > budget) return;
     total += fetched[n].length;
     item.data = fetched[n];
   });
+  // Drawings are cleaned in the page, which has a parser; one that cannot be cleaned stays a link.
+  const drawings = images.filter((i) => i.data.startsWith('data:image/svg'));
+  if (drawings.length) {
+    const [frame] = await chrome.scripting.executeScript({
+      target: { tabId }, func: (list) => globalThis.thCleanDrawings(list), args: [drawings.map((i) => i.data)]
+    });
+    drawings.forEach((item, n) => { item.data = (frame && frame.result && frame.result[n]) || ''; });
+  }
   const folder = page.filename.replace(/\.md$/, '') + '-images';
-  const places = await Promise.all(images.map(async (i) => (await filePicture(i.data, folder)) || i.data || i.url));
+  // One at a time: each is a download.
+  const places = [];
+  for (const i of images) places.push((await filePicture(i.data, folder)) || i.data || i.url);
+  if (extra) page.markdown += '\n*' + extra + ' more pictures were not saved.*\n';
   const definitions = images.map((i, n) => '[' + i.label + ']: ' + places[n]).join('\n');
   return definitions ? { ...page, markdown: page.markdown + '\n' + definitions + '\n' } : page;
 }

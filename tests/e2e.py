@@ -644,6 +644,31 @@ async def check_page_pictures(b: Browser, base: str) -> None:
 	await page.close()
 
 
+async def check_hostile_pictures(b: Browser, base: str) -> None:
+	# Saved drawings are files the reader may open in a browser, so nothing in them may run.
+	tab = await b.open(base + 'story.html')
+	page = [p for p in b.ctx.pages if p.url.endswith('story.html')][-1]
+	await page.evaluate('''() => {
+		const bad = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:x="http://www.w3.org/1999/xhtml" width="90" height="90" onload="alert(1)"><x:script>alert(2)</x:script><script>alert(3)</script><a href=" java&#9;script:alert(4)"><text y="20">linked</text></a><foreignObject><x:iframe src="https://e.invalid"/></foreignObject><text y="60">kept words</text></svg>';
+		document.body.innerHTML = '<p>words</p><img alt="file" width="90" height="90" src="data:image/svg+xml,' + encodeURIComponent(bad) + '">'
+			+ '<svg width="90" height="90" aria-label="inline" onclick="alert(5)"><script>alert(6)</script><text y="20">inline words</text></svg>'
+			+ Array.from({length: 150}, (_, i) => '<canvas width="60" height="60" aria-label="c' + i + '"></canvas>').join('');
+		document.querySelectorAll('canvas').forEach((c, i) => c.getContext('2d').fillText(String(i), 5, 20));
+	}''')
+	await b.worker.evaluate('() => { globalThis.kept = chrome.downloads; chrome.downloads = undefined }')
+	md = (await b.send({'type': 'pageMarkdown', 'tabId': tab}))['markdown']
+	await b.worker.evaluate('() => { chrome.downloads = globalThis.kept }')
+	svgs = [base64.b64decode(d).decode() for d in re.findall(r'data:image/svg\+xml;base64,(\S+)', md)]
+	assert len(svgs) == 2, md[-400:]
+	for svg in svgs:
+		assert not re.search(r'script|onload|onclick|alert|iframe', svg, re.I), svg
+	assert 'kept words' in svgs[0] and 'inline words' in svgs[1], svgs
+	# Only so many pictures are saved; the rest are counted, not silently lost.
+	assert md.count(']: data:') == 100, md.count(']: data:')
+	assert '52 more pictures' in md, md[-300:]
+	await page.close()
+
+
 async def check_add_to_group(b: Browser, base: str) -> None:
 	make = 'async u => (await chrome.windows.create({url: u})).id'
 	first = await b.home.evaluate(make, [f'{base}?gh={n}' for n in ('a', 'b', 'c', 'd', 'e')])
@@ -1293,7 +1318,7 @@ async def main() -> None:
 					checks = [functools.partial(check_groups_and_memory, memory=memory)]
 					if not memory:
 						checks += [check_archive, check_auto_archive_and_triage, check_notes_snooze_nudge_search,
-							check_text_snapshots_bookmarks_backup, check_mirror_and_organizer, check_links_and_topics, check_group_sorting, check_menus, check_page_markdown, check_page_pictures, check_add_to_group, check_layout, check_group_placing, check_merge_groups, check_archive_shortcut, check_tab_menu, check_no_page_lost, check_agent, check_store_build, check_pages, check_updates]
+							check_text_snapshots_bookmarks_backup, check_mirror_and_organizer, check_links_and_topics, check_group_sorting, check_menus, check_page_markdown, check_page_pictures, check_hostile_pictures, check_add_to_group, check_layout, check_group_placing, check_merge_groups, check_archive_shortcut, check_tab_menu, check_no_page_lost, check_agent, check_store_build, check_pages, check_updates]
 					for check in checks:
 						await check(b, base)
 						print('ok', getattr(check, '__name__', 'groups_and_memory'), 'memory' if memory else '')

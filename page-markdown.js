@@ -49,11 +49,17 @@
   const TOTAL = 3e7;
   // Properties a stylesheet may set on a drawing, which would be lost outside the page.
   const PAINT = ['fill', 'fill-opacity', 'stroke', 'stroke-width', 'stroke-dasharray', 'stroke-opacity', 'opacity', 'font-family', 'font-size', 'font-weight', 'text-anchor', 'dominant-baseline', 'display', 'visibility'];
+  const MOST = 100;
   const pictures = new Map();
+  let extra = 0;
   let stamp = '';
 
   function refer(alt, source, data) {
     const key = data || source;
+    if (!pictures.has(key) && pictures.size >= MOST) {
+      extra++;
+      return source ? '![' + escapeText(alt) + '](' + source + ')' : '';
+    }
     if (!pictures.has(key)) pictures.set(key, { label: 'img-' + stamp + '-' + (pictures.size + 1), url: source, data: data || '' });
     return '![' + escapeText(alt) + '][' + pictures.get(key).label + ']';
   }
@@ -114,6 +120,41 @@
     const url = address((lazy && (!node.complete || node.naturalWidth <= 2) ? lazy : shown) || '', ['http:', 'https:', 'data:', 'blob:']);
     if (!url) return '';
     return url.startsWith('data:') ? (url.startsWith('data:image/') ? refer(alt, '', url) : '') : refer(alt, url, '');
+  }
+
+  // A saved drawing may be opened as a page, so anything in it that could run is taken out.
+  function cleanDrawing(data) {
+    try {
+      const comma = data.indexOf(',');
+      const body = data.slice(comma + 1);
+      const text = /;base64$/i.test(data.slice(0, comma))
+        ? new TextDecoder().decode(Uint8Array.from(atob(body), (c) => c.charCodeAt(0))) : decodeURIComponent(body);
+      const doc = new DOMParser().parseFromString(text, 'image/svg+xml');
+      if (doc.querySelector('parsererror') || doc.documentElement.localName !== 'svg') return '';
+      for (const el of [doc.documentElement, ...doc.documentElement.querySelectorAll('*')]) {
+        if (/^(script|iframe|object|embed|animate|set|handler|listener)$/i.test(el.localName)) {
+          el.remove();
+          continue;
+        }
+        for (const a of Array.from(el.attributes)) {
+          const link = /^(href|src|action|formaction|data)$/i.test(a.localName) &&
+            !/^(#|https?:|mailto:|data:image\/(?!svg))/i.test(a.value.replace(/[\u0000-\u0020]/g, ''));
+          if (/^on/i.test(a.localName) || link) el.removeAttributeNode(a);
+        }
+      }
+      return 'data:image/svg+xml;base64,' + base64(new XMLSerializer().serializeToString(doc.documentElement));
+    } catch (e) {
+      return '';
+    }
+  }
+  root.thCleanDrawings = (list) => list.map(cleanDrawing);
+
+  // Runs the jobs a few at a time.
+  async function few(items, job) {
+    let next = 0;
+    await Promise.all(Array.from({ length: 6 }, async () => {
+      while (next < items.length) await job(items[next++]);
+    }));
   }
 
   // What the page itself is allowed to read. The rest is left for the worker.
@@ -229,6 +270,7 @@
     const title = (document.title || location.href).replace(/\s+/g, ' ').trim();
     held.length = 0;
     pictures.clear();
+    extra = 0;
     let hash = 5381;
     for (const c of location.href) hash = (hash * 33 + c.charCodeAt(0)) >>> 0;
     stamp = hash.toString(36);
@@ -239,14 +281,14 @@
     const first = '# ' + escapeText(title);
     const rest = body.startsWith(first + '\n') || body === first ? body.slice(first.length).trim() : body;
     const images = Array.from(pictures.values());
-    await Promise.all(images.map(load));
+    await few(images, load);
     let total = 0;
     for (const item of images) {
       // Over budget, a picture with an address goes back to being a link.
       if (item.url && total + item.data.length > TOTAL) item.data = '';
       total += item.data.length;
     }
-    return { title, url: location.href, filename: name + '.md', markdown: head + '\n\n' + rest + '\n', images, limit: LIMIT, budget: TOTAL, total };
+    return { title, url: location.href, filename: name + '.md', markdown: head + '\n\n' + rest + '\n', images, extra, limit: LIMIT, budget: TOTAL, total };
   };
 
 })(globalThis);
