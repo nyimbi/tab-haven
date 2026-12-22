@@ -20,6 +20,8 @@
       <button class="pill" data-nav="projects">Projects</button>
       <button class="pill" data-nav="windows">Windows</button>
       <button class="pill" data-nav="history">History</button>
+      <button class="pill" data-nav="timeline">Timeline</button>
+      <button class="pill" data-nav="highlights">Highlights</button>
       <button class="pill" data-nav="snoozed">Snoozed</button>
       <button class="pill" data-nav="snapshots">Snapshots</button>
       <button class="pill" data-nav="bookmarks">Bookmarks</button>
@@ -40,6 +42,10 @@
         <button id="grant-bookmarks" class="btn btn-small">Include bookmarks</button>
         <button id="grant-sessions" class="btn btn-small">Include recently closed</button>
         <span class="muted">From the address bar: type <code>th</code>, then a space.</span>
+      </div>
+      <div class="inline-form">
+        <button id="meaning" class="btn btn-small">Search by meaning</button>
+        <span class="muted" id="meaning-status" role="status"></span>
       </div>
       <div id="hits"></div>
     </section>
@@ -94,6 +100,16 @@
     <section class="panel" data-view="history" hidden>
       <p class="muted">The last 30 bulk actions.</p>
       <ul id="history-list" class="rows"></ul>
+    </section>
+
+    <section class="panel" data-view="timeline" hidden>
+      <label class="check-label">Day <input type="date" id="timeline-day"></label>
+      <div id="timeline"></div>
+    </section>
+
+    <section class="panel" data-view="highlights" hidden>
+      <p class="muted">Select text on any page, right-click and choose "Save highlight".</p>
+      <ul id="highlight-list" class="rows"></ul>
     </section>
 
     <section class="panel" data-view="snoozed" hidden>
@@ -187,6 +203,20 @@
       </div>
       <label class="muted" for="text-exclude">Never save text from these domains (one per line). Add your bank, health and work sites.</label>
       <textarea id="text-exclude" class="text-input wide" rows="5" data-setting="textExclude"></textarea>
+
+      <h2 class="table-title">Keeping copies</h2>
+      <div class="inline-form">
+        <label class="check-label"><input type="checkbox" data-grant="autoBackupEnabled"> Save a backup file to Downloads every week</label>
+        <button id="backup-now" class="btn btn-small">Back up now</button>
+      </div>
+      <div class="inline-form">
+        <label class="check-label"><input type="checkbox" data-grant="offlineCopyEnabled"> Keep the page's text when archiving a tab</label>
+      </div>
+      <div class="inline-form">
+        <label class="check-label"><input type="checkbox" data-setting="syncEnabled"> Sync settings and notes through Chrome</label>
+        <span class="muted">Deleting a note does not delete it elsewhere. Page addresses in notes leave this machine.</span>
+      </div>
+      <span class="muted" id="keep-status" role="status"></span>
 
       <h2 class="table-title">Backup</h2>
       <div class="inline-form">

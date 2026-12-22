@@ -57,6 +57,8 @@ const ids = (list) => list.map((t) => t.id).join();
   ck('a shared page escapes titles and drops other schemes', !TH.shareHtml('<t>', [{ url: 'https://a.com/', title: '<img onerror=1>' }, { url: 'javascript:alert(1)', title: 'x' }]).match(/<img|javascript:|<t>/));
   ck('related words are cleaned', TH.relatedTerms('1. Otter, pricing\n- river otter, a').join('|') === 'otter|pricing|river otter');
   ck('merged results rank pages found twice', TH.mergeResults([[{ url: 'https://a.com/', score: 1 }], [{ url: 'https://b.com/', score: 1 }, { url: 'https://a.com/', score: 1 }]])[0].url === 'https://a.com/');
+  const back = TH.parseBackup(JSON.stringify({ app: 'tab-haven', version: 1, highlights: [{ url: 'https://a.com/', text: 'q' }, { url: 'javascript:1', text: 'x' }], projects: [{ name: 'P', windows: [{ tabs: [{ url: 'https://a.com/' }, { url: 'data:text/html,x' }] }] }] }));
+  ck('a backup keeps highlights and projects, and drops unsafe addresses', back.highlights.length === 1 && back.projects[0].count === 1);
   const b64 = (bytes) => Buffer.from(bytes).toString('base64');
   ck('pictures are typed by an allowed list and their first bytes', TH.pictureKind('data:image/PNG;base64,' + b64([137, 80, 78, 71, 13, 10])) === 'png' &&
     TH.pictureKind('data:image/SVG+XML,<svg/>') === 'svg' && TH.pictureKind('data:image/html;base64,' + b64([60, 115])) === '' &&

@@ -201,6 +201,10 @@ async function runMenu(info, tab) {
       const result = await sortGroups([tab.groupId], arg);
       return flash(tab.id, !result.error && !result.failed);
     }
+    case 'highlight':
+      return flash(tab.id, await saveHighlight(TH.tabUrl(tab), tab.title, info.selectionText));
+    case 'share-group':
+      return flash(tab.id, await shareGroup(tab).catch(() => false));
     case 'save-markdown':
       return flash(tab.id, await savePageMarkdown(tab.id));
     case 'copy-group':

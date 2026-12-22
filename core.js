@@ -116,7 +116,7 @@
   }
 
   // ---------- unified search ----------
-  const SOURCE_RANK = { open: 0, archive: 1, snoozed: 2, closed: 2.5, bookmark: 3, history: 4 };
+  const SOURCE_RANK = { open: 0, highlight: 0.5, archive: 1, snoozed: 2, closed: 2.5, bookmark: 3, history: 4 };
 
   function snippet(text, term) {
     const i = text.toLowerCase().indexOf(term);
@@ -259,6 +259,11 @@
         reason: str(r.reason) || 'manual', batchId: str(r.batchId) || 'import'
       })),
       notes: rows(data.notes).map((r) => ({ key: urlKey(r.url), url: r.url, note: str(r.note) })).filter((n) => n.note),
+      highlights: rows(data.highlights).map((r, i) => ({ id: str(r.id) || 'import-h' + i, url: r.url, title: str(r.title) || r.url, text: str(r.text), at: num(r.at) })).filter((h) => h.text),
+      projects: (Array.isArray(data.projects) ? data.projects : []).filter((p) => p && Array.isArray(p.windows)).map((p, i) => {
+        const windows = p.windows.map((w) => ({ tabs: rows(w && w.tabs).map((t) => ({ url: t.url, title: str(t.title) || t.url, pinned: !!t.pinned, groupTitle: str(t.groupTitle), groupColor: str(t.groupColor), groupKey: str(t.groupKey) })) }));
+        return { id: str(p.id) || 'import-p' + i, name: str(p.name) || 'Project', at: num(p.at), windows, count: windows.reduce((n, w) => n + w.tabs.length, 0) };
+      }),
       snoozed: rows(data.snoozed).filter((r) => num(r.wakeAt) > 0).map((r, i) => ({
         ...base(r, i, 'import-s'), wakeAt: r.wakeAt, pinned: !!r.pinned, groupTitle: str(r.groupTitle), groupColor: str(r.groupColor), groupKey: str(r.groupKey)
       }))
@@ -475,6 +480,7 @@
       strip('tab-color', 'Color'),
       ...colors.map(([k, v]) => strip('tab-color:' + k, v, 'tab-color')),
       strip('tab-groups', 'Tab groups'),
+      strip('tab-share-group', 'Save group as a web page', 'tab-groups'),
       strip('tab-subgroup', 'New subgroup…', 'tab-groups'),
       strip('tab-group-site', 'Group tabs from this website', 'tab-groups'),
       strip('tab-merge-here', "Merge this window's groups into this one", 'tab-groups'),
@@ -495,6 +501,8 @@
       ...colors.map(([k, v]) => page('color:' + k, v, { parentId: 'color' })),
       page('save-markdown', 'Save page as Markdown'),
       page('copy-group', "Copy this tab group's links"),
+      page('share-group', 'Save this tab group as a web page'),
+      { id: 'highlight', title: 'Save highlight', contexts: ['selection'], documentUrlPatterns: pages },
       page('collapse-groups', 'Collapse all tab groups'),
       page('expand-groups', 'Expand all tab groups'),
       page('whitelist', 'Allow duplicates of this site'),

@@ -542,4 +542,4 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 });
 
 // Loaded last: it uses the declarations above while it is being evaluated.
-importScripts('features.js', 'organizer.js', 'colors.js', 'subgroups.js', 'habits.js', 'menus.js');
+importScripts('features.js', 'organizer.js', 'colors.js', 'subgroups.js', 'habits.js', 'keep.js', 'menus.js');

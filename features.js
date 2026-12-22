@@ -117,6 +117,7 @@ function archiveTabs(tabIds, reason) {
     }
     // Save before closing, so a failure can never lose a page.
     await DB.putMany('archive', Array.from(entries.values(), (e) => e.entry));
+    await keepCopies(tabs).catch(console.error);
     const removed = new Set(await removeTabs(tabs.map((t) => t.id)));
     const failed = [];
     const replaced = [];
@@ -248,6 +249,7 @@ function setNote(url, note) {
     const archived = (await DB.all('archive')).filter((e) => e.key === key);
     await DB.putMany('archive', archived.map((e) => ({ ...e, note: text })));
     dirty();
+    syncPush().catch(console.error);
     return { ok: true };
   });
 }
@@ -444,11 +446,12 @@ async function indexAllTabs() {
 function prunePages() {
   return dataQueue(async () => {
     const [pages, archive, tabs, cfg] = await Promise.all([DB.all('pages'), DB.all('archive'), chrome.tabs.query({}), readConfig()]);
-    if (!cfg.textIndexEnabled) return DB.clear('pages').then(dirty);
     const kept = new Set(archive.map((e) => e.key).concat(tabs.map((t) => TH.urlKey(TH.tabUrl(t)))));
     pages.sort((a, b) => b.at - a.at);
     const gone = pages.filter((p, i) => i >= PAGE_KEEP || TH.isDomainWhitelisted(TH.getDomain(p.url), cfg.textExclude) ||
-      (!kept.has(p.key) && Date.now() - p.at > PAGE_MAX_AGE)).map((p) => p.key);
+      (!kept.has(p.key) && Date.now() - p.at > PAGE_MAX_AGE) ||
+      // With indexing off, only the offline copies of pages still archived or open stay.
+      (!cfg.textIndexEnabled && !(p.keep && kept.has(p.key)))).map((p) => p.key);
     if (gone.length) await DB.delMany('pages', gone);
     dirty();
   });
@@ -457,8 +460,8 @@ function prunePages() {
 // ---------- unified search ----------
 async function storedCorpus() {
   if (!corpus) {
-    const [archive, snoozed, notes, pages] = await Promise.all(['archive', 'snoozed', 'notes', 'pages'].map((s) => DB.all(s)));
-    corpus = { archive, snoozed, notes: byKey(notes), pages: byKey(pages) };
+    const [archive, snoozed, notes, pages, highlights] = await Promise.all(['archive', 'snoozed', 'notes', 'pages', 'highlights'].map((s) => DB.all(s)));
+    corpus = { archive, snoozed, notes: byKey(notes), pages: byKey(pages), highlights };
   }
   return corpus;
 }
@@ -474,6 +477,7 @@ async function search(query, limit) {
   }));
   for (const e of data.archive) items.push({ source: 'archive', url: e.url, title: e.title, id: e.id, at: e.archivedAt, ...extra(e.key), note: e.note });
   for (const s of data.snoozed) items.push({ source: 'snoozed', url: s.url, title: s.title, id: s.id, at: s.wakeAt, note: s.note });
+  for (const h of data.highlights) items.push({ source: 'highlight', url: h.url, title: h.title, note: h.text, at: h.at });
   const first = q.split(/\s+/)[0];
   if (chrome.sessions && await has(['sessions'])) {
     for (const s of await chrome.sessions.getRecentlyClosed()) {
@@ -558,8 +562,8 @@ function archiveBookmarks(bookmarkIds) {
 
 // ---------- backup ----------
 async function exportData() {
-  const [config, archive, notes, snoozed] = await Promise.all([readConfig(), DB.all('archive'), DB.all('notes'), DB.all('snoozed')]);
-  return TH.buildBackup({ config, archive, notes, snoozed }, Date.now());
+  const [config, archive, notes, snoozed, highlights, projects] = await Promise.all([readConfig(), ...['archive', 'notes', 'snoozed', 'highlights', 'projects'].map((s) => DB.all(s))]);
+  return TH.buildBackup({ config, archive, notes, snoozed, highlights, projects }, Date.now());
 }
 
 async function importData(text) {
@@ -581,6 +585,8 @@ async function importData(text) {
     const due = data.snoozed.filter((s) => s.wakeAt <= Date.now());
     await DB.putMany('snoozed', data.snoozed.filter((s) => s.wakeAt > Date.now()));
     await DB.putMany('archive', due.map(({ wakeAt, ...s }) => ({ ...s, archivedAt: Date.now(), reason: 'manual', batchId: 'import' })));
+    await DB.putMany('highlights', data.highlights);
+    await DB.putMany('projects', data.projects);
     dirty();
   });
   return { archive: data.archive.length, notes: data.notes.length, snoozed: data.snoozed.length };

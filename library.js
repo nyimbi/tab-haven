@@ -65,9 +65,11 @@
   // ---------- archive ----------
   let archive = [];
   let shown = [];
+  let copies = new Set();
   const picked = new Set();
   async function loadArchive() {
     archive = (await DB.all('archive')).sort((a, b) => b.archivedAt - a.archivedAt);
+    copies = new Set((await DB.all('pages')).map((p) => p.key));
     for (const id of Array.from(picked)) if (!archive.some((e) => e.id === id)) picked.delete(id);
     const week = archive.filter((e) => e.reason === 'auto' && Date.now() - e.archivedAt < 7 * TH.DAY);
     $('week-summary').textContent = week.length ? 'Moved here automatically this week: ' + week.length : 'Nothing was archived automatically this week.';
@@ -86,6 +88,7 @@
       '<div class="item-text">' + link(e.url, e.title) + '<small>' + esc(e.url) + '</small>' +
       '<small>' + esc(e.reason) + ' · ' + esc(when(e.archivedAt)) + (e.groupTitle ? ' · ' + esc(e.groupTitle) : '') + '</small>' +
       (e.note ? '<span class="note-text">' + esc(e.note) + '</span>' : '') + '</div>' +
+      (copies.has(e.key) ? '<button class="btn btn-small" data-read="' + esc(e.url) + '">Saved text</button>' : '') +
       '<button class="btn btn-small" data-restore="' + esc(e.id) + '">Restore</button></li>').join('') || '<li class="muted">Nothing here yet.</li>';
   }
   const chosen = () => archive.filter((e) => picked.has(e.id));
@@ -106,6 +109,16 @@
     toast(r.error || 'Restored ' + r.restored + (r.failed ? ', ' + r.failed + ' could not be reopened' : '') + '.');
     await loadArchive();
   }
+  $('archive-list').addEventListener('click', async (e) => {
+    if (!e.target.dataset.read) return;
+    const { text } = await send({ type: 'pageText', url: e.target.dataset.read });
+    const box = document.createElement('pre');
+    box.className = 'saved-text';
+    box.textContent = text || 'No text saved.';
+    const old = e.target.parentElement.nextElementSibling;
+    if (old && old.matches('.saved-text')) old.remove();
+    else e.target.parentElement.after(box);
+  });
   $('archive-list').addEventListener('click', (e) => { if (e.target.dataset.restore) restore([e.target.dataset.restore]); });
   $('archive-restore').addEventListener('click', () => {
     if (picked.size === 0 || (picked.size > 15 && !confirm('Reopen ' + picked.size + ' tabs?'))) return;
@@ -320,6 +333,7 @@
       else el.value = Array.isArray(v) ? v.join('\n') : v;
     });
     $('text-enabled').checked = config.textIndexEnabled;
+    document.querySelectorAll('[data-grant]').forEach((el) => { el.checked = !!config[el.dataset.grant]; });
   }
   async function save(patch) {
     const r = await send({ type: 'setConfig', patch });
@@ -347,7 +361,7 @@
       return;
     }
     await save({ textIndexEnabled: on });
-    $('text-status').textContent = on ? 'On. Pages are saved as they load.' : 'Off. Saved text was deleted.';
+    $('text-status').textContent = on ? 'On. Pages are saved as they load.' : 'Off. Saved text was deleted, apart from copies kept with archived pages.';
   });
   $('text-index').addEventListener('click', async () => {
     if (!config.textIndexEnabled) return void ($('text-status').textContent = 'Turn page text on first.');
@@ -371,9 +385,27 @@
     await loadSettings();
   });
 
+  // Settings that need a permission ask for it in the click that turns them on.
+  const GRANTS = { autoBackupEnabled: { permissions: ['downloads'] }, offlineCopyEnabled: { permissions: ['scripting'], ...WEB } };
+  document.querySelectorAll('[data-grant]').forEach((el) => el.addEventListener('change', async () => {
+    if (el.checked && !(await chrome.permissions.request(GRANTS[el.dataset.grant]))) return void (el.checked = false);
+    await save({ [el.dataset.grant]: el.checked });
+  }));
+  $('backup-now').addEventListener('click', async () => {
+    if (!(await chrome.permissions.request(GRANTS.autoBackupEnabled))) return;
+    $('keep-status').textContent = (await send({ type: 'backupNow' })).error || 'Saved to Downloads/tab-haven.';
+  });
+
   // ---------- navigation ----------
   const LOADERS = { search: runSearch, archive: loadArchive, triage: loadTriage, snoozed: loadSnoozed, snapshots: loadSnapshots, bookmarks: () => window.BookmarkUI.load(), settings: loadSettings, ...window.LibraryViews };
-  window.LibraryUI = { toast, reload: () => show(view) };
+  window.LibraryUI = {
+    toast,
+    reload: () => show(view),
+    showHits: (results) => {
+      hits = results;
+      $('hits').innerHTML = hits.map(resultHtml).join('') || '<p class="muted">Nothing found.</p>';
+    }
+  };
   function show(name) {
     view = Object.hasOwn(LOADERS, name) ? name : 'search';
     document.querySelectorAll('[data-view]').forEach((s) => { s.hidden = s.dataset.view !== view; });

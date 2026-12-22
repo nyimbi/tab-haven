@@ -20,7 +20,7 @@
   views.tidy = async () => {
     const r = await send({ type: 'tidy' });
     trails = r.trails;
-    const archive = button('archive', 'Archive ticked');
+    const archive = button('archive', 'Archive ticked') + button('later', 'Read later');
     $('tidy').innerHTML =
       r.suggestions.map((s) => '<p>You have put ' + esc(s.domain) + ' in "' + esc(s.group) + '" ' + s.count + ' times. ' +
         button('rule', 'Always do that', ' data-domain="' + esc(s.domain) + '" data-group="' + esc(s.group) + '"') + '</p>').join('') +
@@ -40,6 +40,13 @@
     }
     const tabIds = ticked(el);
     if (!tabIds.length) return window.LibraryUI.toast('Tick some tabs first.');
+    if (el.dataset.action === 'later') {
+      // Asked first: the permission prompt needs the click.
+      if (!(await chrome.permissions.request({ permissions: ['readingList'] }))) return;
+      const r = await send({ type: 'readLater', tabIds });
+      window.LibraryUI.toast(r.error || 'Added ' + r.added + ' to the reading list.');
+      return window.LibraryUI.reload();
+    }
     if (el.dataset.action === 'archive') {
       const r = await send({ type: 'archiveTabs', tabIds });
       window.LibraryUI.toast('Archived ' + r.archived + ' tabs.', r.batchId);
@@ -123,5 +130,54 @@
     const r = await send({ type: 'undoAction', id: el.dataset.id });
     window.LibraryUI.toast(r.error || 'Undone.');
     window.LibraryUI.reload();
+  });
+
+  // ---------- timeline ----------
+  const linkRow = (r) => '<li><div class="item-text">' + (TH.isArchivable(r.url) ? '<a href="' + esc(r.url) + '" target="_blank" rel="noreferrer">' + esc(r.title || r.url) + '</a>' : esc(r.title)) + '<small>' + esc(r.url) + '</small></div></li>';
+  views.timeline = async () => {
+    const input = $('timeline-day');
+    if (!input.value) input.valueAsDate = new Date(Date.now() - new Date().getTimezoneOffset() * 60000);
+    const [snapshots, archive] = await Promise.all([window.THDB.all('snapshots'), window.THDB.all('archive')]);
+    // Midday, so the date is the same day in every time zone.
+    const t = TH.timeline(input.value + 'T12:00:00', snapshots, archive);
+    $('timeline').innerHTML = section('Open (from the last snapshot that day)', t.open.map(linkRow).join(''), '') + section('Archived that day', t.archived.map(linkRow).join(''), '');
+  };
+  $('timeline-day').addEventListener('change', () => window.LibraryUI.reload());
+
+  // ---------- highlights ----------
+  views.highlights = async () => {
+    const rows = (await window.THDB.all('highlights')).sort((a, b) => b.at - a.at);
+    $('highlight-list').innerHTML = rows.map((h) => '<li><div class="item-text"><span class="note-text">' + esc(h.text) + '</span><a href="' + esc(TH.isArchivable(h.url) ? h.url : '') + '" target="_blank" rel="noreferrer">' + esc(h.title) + '</a><small>' + esc(window.UI.when(h.at)) + '</small></div>' +
+      button('delete', 'Delete', ' data-id="' + esc(h.id) + '"') + '</li>').join('') || '<li class="muted">No highlights yet.</li>';
+  };
+  $('highlight-list').addEventListener('click', async (e) => {
+    const el = e.target.closest('[data-action]');
+    if (!el) return;
+    await send({ type: 'deleteHighlight', id: el.dataset.id });
+    window.LibraryUI.reload();
+  });
+
+  // ---------- search by meaning ----------
+  // Chrome's on-device model suggests other words for the same thing; nothing is shipped or sent.
+  $('meaning').addEventListener('click', async () => {
+    const query = $('q').value.trim();
+    const say = (text) => { $('meaning-status').textContent = text; };
+    if (!query) return say('Type what you are looking for first.');
+    const options = { expectedInputs: [{ type: 'text', languages: ['en'] }], expectedOutputs: [{ type: 'text', languages: ['en'] }] };
+    if (!('LanguageModel' in window) || (await window.LanguageModel.availability(options)) === 'unavailable') return say('This needs Chrome\'s built-in model, which is not available here.');
+    say('Thinking…');
+    let session;
+    try {
+      session = await window.LanguageModel.create(options);
+      const reply = await session.prompt('List up to 8 single words or short phrases likely to appear in the title of a web page about: ' + JSON.stringify(query) + '. Reply with a comma-separated list only.');
+      const terms = TH.relatedTerms(reply);
+      const lists = await Promise.all([query, ...terms].map((q) => send({ type: 'search', query: q, limit: 40 }).then((r) => r.results || [])));
+      window.LibraryUI.showHits(TH.mergeResults(lists, 60));
+      say('Also looked for: ' + terms.join(', '));
+    } catch (e) {
+      say('The model could not answer: ' + e.message);
+    } finally {
+      if (session) session.destroy();
+    }
   });
 })();

@@ -1515,6 +1515,54 @@ async def check_organise(b: Browser, base: str) -> None:
 	await b.send({'type': 'closeTabs', 'tabIds': [t['id'] for t in await b.tabs() if '?o' in t['url']]})
 
 
+async def check_keeping(b: Browser, base: str) -> None:
+	ev = b.worker.evaluate
+	tab = await b.open(base + 'story.html?k0')
+	assert await ev('async i => saveHighlight((await chrome.tabs.get(i)).url, "Story", "otters price by the fish")', tab)
+	hits = (await b.send({'type': 'search', 'query': 'otters fish'}))['results']
+	assert hits and hits[0]['source'] == 'highlight', hits
+
+	# An earlier check excludes this site from saved text.
+	await b.send({'type': 'setConfig', 'patch': {'offlineCopyEnabled': True, 'textExclude': []}})
+	await ev('async i => chrome.tabs.group({tabIds: [i]})', tab)
+	assert (await b.send({'type': 'archiveTabs', 'tabIds': [tab]}))['archived'] == 1
+	kept = [p for p in await b.db('pages') if p['url'].endswith('?k0')]
+	assert kept and kept[0]['keep'] and kept[0]['text'], kept
+	await b.send({'type': 'setConfig', 'patch': {'offlineCopyEnabled': False}})
+
+	assert (await b.send({'type': 'backupNow'}))['ok']
+	exported = await b.send({'type': 'exportData'})
+	assert exported['highlights'], exported.keys()
+
+	later = await b.open(base + 'story.html?k1')
+	sent = await b.send({'type': 'readLater', 'tabIds': [later]})
+	assert sent.get('added') == 1, sent
+
+	await b.send({'type': 'setNote', 'url': base + 'story.html?k2', 'note': 'n' * 1500})
+	await b.send({'type': 'setConfig', 'patch': {'syncEnabled': True}})
+	await b.home.wait_for_timeout(1500)
+	stored = await ev('() => chrome.storage.sync.get(null)')
+	body = json.loads(''.join(stored[f'thSync{i}'] for i in range(len(stored))))
+	assert any(n['url'].endswith('?k2') for n in body['notes']) and 'syncEnabled' not in body['config'], body['config']
+	# What another machine wrote is taken in; consents are not.
+	body['notes'].append({'url': 'https://elsewhere.example/', 'note': 'from the laptop'})
+	body['config']['textIndexEnabled'] = True
+	text = json.dumps(body)
+	await ev('async t => { const c = {}; for (let i = 0; i * 1300 < t.length; i++) c["thSync" + i] = t.slice(i * 1300, (i + 1) * 1300); await chrome.storage.sync.set(c) }', text)
+	await b.home.wait_for_timeout(1500)
+	assert any(n['note'] == 'from the laptop' for n in await b.db('notes'))
+	assert not (await b.send({'type': 'getState'}))['config']['textIndexEnabled']
+	await b.send({'type': 'setConfig', 'patch': {'syncEnabled': False}})
+
+	for view in ('timeline', 'highlights', 'archive'):
+		page = await b.page(f'library.html#{view}')
+		await page.wait_for_selector(f'[data-view="{view}"] li')
+		if view == 'archive':
+			await page.click('[data-read]')
+			await page.wait_for_selector('.saved-text')
+		await page.close()
+
+
 async def check_store_build(b: Browser, base: str) -> None:
 	import zipfile
 	out = subprocess.run(['node', 'tools/package.js'], cwd=SRC, check=True, capture_output=True, text=True).stdout.strip()
@@ -1607,7 +1655,7 @@ async def main() -> None:
 					checks = [functools.partial(check_groups_and_memory, memory=memory)]
 					if not memory:
 						checks += [check_archive, check_auto_archive_and_triage, check_notes_snooze_nudge_search,
-							check_text_snapshots_bookmarks_backup, check_mirror_and_organizer, check_links_and_topics, check_group_sorting, check_menus, check_page_markdown, check_page_pictures, check_hostile_pictures, check_add_to_group, check_layout, check_group_placing, check_merge_groups, check_archive_shortcut, check_tab_menu, check_no_page_lost, check_agent, check_review_fixes, check_tab_color, check_subgroups, check_group_ungrouped, check_tidy, check_organise, check_store_build, check_pages, check_updates]
+							check_text_snapshots_bookmarks_backup, check_mirror_and_organizer, check_links_and_topics, check_group_sorting, check_menus, check_page_markdown, check_page_pictures, check_hostile_pictures, check_add_to_group, check_layout, check_group_placing, check_merge_groups, check_archive_shortcut, check_tab_menu, check_no_page_lost, check_agent, check_review_fixes, check_tab_color, check_subgroups, check_group_ungrouped, check_tidy, check_organise, check_keeping, check_store_build, check_pages, check_updates]
 					for check in checks:
 						await check(b, base)
 						print('ok', getattr(check, '__name__', 'groups_and_memory'), 'memory' if memory else '')
