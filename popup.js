@@ -180,6 +180,8 @@
     });
     byId('library').addEventListener('click', () => { chrome.tabs.create({ url: 'library.html' }); });
     byId('save-markdown').addEventListener('click', async () => {
+      // Website access reads pictures from other sites; downloads puts them in a folder. Declining still saves the page.
+      await chrome.permissions.request({ permissions: ['downloads'], origins: ['http://*/*', 'https://*/*'] }).catch(() => false);
       const page = await send({ type: 'pageMarkdown', tabId: tab.id });
       if (page.error) {
         els.meta.textContent = page.error;

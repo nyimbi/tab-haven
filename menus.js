@@ -241,5 +241,10 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
   if (!tab) return;
   // sidePanel.open must run directly inside the click, before anything is awaited.
   if (info.menuItemId === 'open-panel') chrome.sidePanel.open({ windowId: tab.windowId }).catch(console.error);
-  else runMenu(info, tab).catch(console.error);
+  else {
+    // Pictures on other sites need website access, which can only be asked for first thing in a click.
+    const access = info.menuItemId === 'save-markdown'
+      ? chrome.permissions.request({ permissions: ['downloads'], origins: ['http://*/*', 'https://*/*'] }).catch(() => false) : null;
+    Promise.resolve(access).then(() => runMenu(info, tab)).catch(console.error);
+  }
 });

@@ -203,9 +203,11 @@ For the whole household, **Library > Settings > Backup** saves your settings, ar
 
 ### Saving a whole page
 
-Links rot. If you want the words themselves, save the page as a Markdown file: right-click it and choose **Save page as Markdown**, or choose **More > Save page as Markdown** in the popup. For several at once, tick them on the dashboard and choose **More > Pages to Markdown**, and they arrive in one file. (The dashboard asks for access to websites first.)
+Links rot. If you want the words and pictures themselves, save the page as a Markdown file: right-click it and choose **Save page as Markdown**, or choose **More > Save page as Markdown** in the popup. For several at once, tick them on the dashboard and choose **More > Pages to Markdown**, and they arrive in one file. (The dashboard asks for access to websites first.)
 
-You get the title, address and date, then the article or main part of the page: headings, lists, links, tables, quotes, code and any images that have a description (as links, not copies). It reads the page as it is on screen, so hidden bits, buttons and scripts stay behind. Busy or unusual layouts may need a little tidying. Sleeping tabs need waking first, and Chrome's own pages and PDFs shown in its viewer aren't readable.
+You get the title, address and date, then the article or main part of the page: headings, lists, links, tables, quotes, code, pictures and diagrams. It reads the page as it is on screen, so hidden bits, buttons and scripts stay behind. Busy or unusual layouts may need a little tidying.
+
+Pictures land in a folder beside the file, in Downloads: `Otters.md` comes with `Otters-images/`. Keep the two together. The first save asks for two permissions, downloads (to make the folder) and website access (to read pictures hosted elsewhere). Say no and the page still saves, with the pictures it can read tucked inside the file and the rest left as links. Diagrams inside frames, background pictures and video aren't captured. Sleeping tabs need waking first, and Chrome's own pages and PDFs shown in its viewer aren't readable.
 
 ## Chapter 7: The bookmark excavation
 
@@ -263,7 +265,8 @@ Change the first four at `chrome://extensions/shortcuts`, and look there if one 
 | `contextMenus` | The right-click menu items |
 | `activeTab`, `scripting` | Saving a page as Markdown, copying a group's links, and reading page text if you opt in to that |
 | `history`, `bookmarks` | Optional: searching them, and mirroring, cleaning and organizing bookmarks |
-| Website access | Optional: page text search, link checks, saving several pages at once, and the sites you let Thuon use |
+| `downloads` | Optional: putting a saved page's pictures in a folder beside it |
+| Website access | Optional: saving pictures with a page, page text search, link checks, saving several pages at once, and the sites you let Thuon use |
 | `localhost`, `127.0.0.1` | Where Thuon's page lives, so it can talk to the extension |
 | `debugger` | Only if you opt in to memory measurement |
 

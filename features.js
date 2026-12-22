@@ -607,10 +607,60 @@ async function pageMarkdown(tabId) {
   try {
     await chrome.scripting.executeScript({ target: { tabId }, files: ['page-markdown.js'] });
     const [frame] = await chrome.scripting.executeScript({ target: { tabId }, func: () => globalThis.thPageMarkdown() });
-    return (frame && frame.result) || { error: 'The page returned nothing.' };
+    const page = frame && frame.result;
+    return page ? withPictures(page) : { error: 'The page returned nothing.' };
   } catch (e) {
     return { error: String((e && e.message) || e) };
   }
+}
+
+// The page could not read these (mostly pictures from other sites); the worker can, given website access.
+async function fetchPicture(url, limit) {
+  if (!/^https?:/.test(url)) return '';
+  try {
+    const response = await fetch(url, { credentials: 'include', signal: AbortSignal.timeout(15000) });
+    const blob = response.ok && await response.blob();
+    if (!blob || !blob.type.startsWith('image/') || blob.size > limit) return '';
+    return await new Promise((done, fail) => {
+      const reader = new FileReader();
+      reader.onload = () => done(reader.result);
+      reader.onerror = fail;
+      reader.readAsDataURL(blob);
+    });
+  } catch (e) {
+    return '';
+  }
+}
+
+// Writes one picture beside the document and returns the path to it from there, or '' if it could
+// not. Named by content, so saving a page again never changes what an older copy shows.
+async function filePicture(data, folder) {
+  if (!chrome.downloads || !data) return '';
+  try {
+    const kind = data.slice('data:image/'.length, data.search(/[;,]/));
+    const ext = { jpeg: 'jpg', 'svg+xml': 'svg', 'x-icon': 'ico', 'vnd.microsoft.icon': 'ico' }[kind] || kind.replace(/[^a-z0-9]/gi, '');
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(data));
+    const name = folder + '/' + Array.from(new Uint8Array(digest, 0, 8), (b) => b.toString(16).padStart(2, '0')).join('') + '.' + ext;
+    await chrome.downloads.download({ url: data, filename: name, conflictAction: 'overwrite', saveAs: false });
+    return name;
+  } catch (e) {
+    return '';
+  }
+}
+
+// Puts each picture under its label: a file in the page's folder, else its data, else its address.
+async function withPictures({ images, limit, budget, total, ...page }) {
+  const missing = images.filter((i) => !i.data);
+  const fetched = await Promise.all(missing.map((i) => fetchPicture(i.url, limit)));
+  missing.forEach((item, n) => {
+    if (total + fetched[n].length > budget) return;
+    total += fetched[n].length;
+    item.data = fetched[n];
+  });
+  const folder = page.filename.replace(/\.md$/, '') + '-images';
+  const places = await Promise.all(images.map(async (i) => (await filePicture(i.data, folder)) || i.data || i.url));
+  const definitions = images.map((i, n) => '[' + i.label + ']: ' + places[n]).join('\n');
+  return definitions ? { ...page, markdown: page.markdown + '\n' + definitions + '\n' } : page;
 }
 
 // ---------- add selected tabs to a group ----------

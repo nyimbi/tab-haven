@@ -7,6 +7,8 @@ manifest declares them as required. The address bar and the permission prompts
 are therefore not covered.
 """
 import asyncio
+import base64
+import re
 import functools
 import glob
 import http.server
@@ -582,7 +584,7 @@ async def check_page_markdown(b: Browser, base: str) -> None:
 	for want in ('## Habits', 'They are **very** playful and *quick*.', f'[a river]({base}river.html)', '- swim\n- dive\n  - deeply',
 			'1. first\n2. second', '> Hold hands while sleeping.', '```python\nif  x:\n    print("`hi`")\n```', 'Use `ls -l` here.',
 			'1. install\n   ```\n   def f():\n       return 1\n\n   f()\n   ```', '> ```\n>   indented\n> ```',
-			'| Species | Size |\n| --- | --- |\n| Sea \\| river | big |', f'![An otter]({base}otter.png)', '\\# not a heading', '1\\. not a list', 'a\\*b\\_c \\<tag>'):
+			'| Species | Size |\n| --- | --- |\n| Sea \\| river | big |', '![An otter][img-', '\\# not a heading', '1\\. not a list', 'a\\*b\\_c \\<tag>'):
 		assert want in md, f'missing {want!r} in:\n{md}'
 	for unwanted in ('SITE MENU', 'FOOTER TEXT', 'SECRET', 'alert(', 'javascript:', 'Subscribe'):
 		assert unwanted not in md, f'{unwanted} leaked:\n{md}'
@@ -607,6 +609,39 @@ async def check_page_markdown(b: Browser, base: str) -> None:
 	internal = [t['id'] for t in await b.tabs() if t['url'].startswith('chrome-extension')][0]
 	assert 'error' in await b.send({'type': 'pageMarkdown', 'tabId': internal})
 	await dash.close()
+
+
+async def check_page_pictures(b: Browser, base: str) -> None:
+	tab = await b.open(base + 'pictures.html')
+	await b.home.wait_for_timeout(800)
+	out = await b.send({'type': 'pageMarkdown', 'tabId': tab})
+	assert 'error' not in out, out
+	md = out['markdown']
+	body = md.split('\n[img-')[0]
+	data = dict(re.findall(r'^\[(img-[^\]]+)\]: (\S+)$', md, re.M))
+	used = {alt: data[label] for alt, label in re.findall(r'!\[([^\]]*)\]\[(img-[^\]]+)\]', body)}
+	await b.home.wait_for_timeout(1500)
+	saved_files = await b.worker.evaluate('async () => (await chrome.downloads.search({})).map(d => ({url: d.url, path: d.filename, state: d.state}))')
+	assert set(used) == {'An otter', '', 'Far away', 'Gone', 'Flow chart', 'diagram'}, used.keys()
+	for alt in ('An otter', '', 'Far away', 'diagram'):
+		assert re.fullmatch(r'Pictures-images/[0-9a-f]{16}\.png', used[alt]), (alt, used[alt][:60])
+	assert used['Gone'] == base + 'gone.png', used['Gone']
+	assert re.fullmatch(r'Pictures-images/[0-9a-f]{16}\.svg', used['Flow chart']), used['Flow chart']
+	wrote = [d for d in saved_files if d['url'].startswith('data:image/svg')]
+	assert wrote and all(d['state'] == 'complete' for d in saved_files), saved_files
+	svg = base64.b64decode(wrote[0]['url'].split('base64,')[1]).decode()
+	assert 'start here' in svg and 'rgb(1, 2, 3)' in svg and 'xmlns="http://www.w3.org/2000/svg"' in svg, svg
+	assert 'pixel' not in md
+	page = [p for p in b.ctx.pages if p.url.endswith('pictures.html')][0]
+	async with page.expect_download() as info:
+		await b.worker.evaluate('async i => runMenu({menuItemId: "save-markdown"}, await chrome.tabs.get(i))', tab)
+	assert Path(await (await info.value).path()).read_text() == md
+	# Without the downloads permission the pictures travel inside the file.
+	await b.worker.evaluate('() => { globalThis.kept = chrome.downloads; chrome.downloads = undefined }')
+	inline = (await b.send({'type': 'pageMarkdown', 'tabId': tab}))['markdown']
+	await b.worker.evaluate('() => { chrome.downloads = globalThis.kept }')
+	assert inline.count(']: data:image/') == 5, inline[-600:]
+	await page.close()
 
 
 async def check_add_to_group(b: Browser, base: str) -> None:
@@ -1237,9 +1272,19 @@ async def main() -> None:
 			<h2>Habits</h2><p>They are <strong>very</strong> playful and <em>quick</em>. See <a href="river.html">a river</a>.<a href="javascript:alert(1)"></a></p>
 			<ul><li>swim</li><li>dive<ul><li>deeply</li></ul></li></ul><ol><li>first</li><li>second</li></ol>
 			<blockquote><p>Hold hands while sleeping.</p></blockquote><pre><code class="language-python">if  x:\n    print("`hi`")\n</code></pre><p>Use <code>ls -l</code> here.</p><ol><li>install<pre>def f():\n    return 1\n\nf()</pre></li></ol><blockquote><pre>  indented</pre></blockquote>
-			<table><tr><th>Species</th><th>Size</th></tr><tr><td>Sea | river</td><td>big</td></tr></table><img src="otter.png" alt="An otter">
+			<table><tr><th>Species</th><th>Size</th></tr><tr><td>Sea | river</td><td>big</td></tr></table><img src="otter.png" alt="An otter" width="100" height="100">
 			<p># not a heading</p><p>1. not a list</p><p>a*b_c &lt;tag&gt;</p><div style="display:none">SECRET</div><button>Subscribe</button>
 			<script>alert(0)</script></article><footer>FOOTER TEXT</footer>''')
+		png = base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==')
+		for name in ('otter.png', 'far.png', 'plain.png'):
+			Path(site, name).write_bytes(png)
+		Path(site, 'pictures.html').write_text('''<title>Pictures</title><style>.box { fill: rgb(1, 2, 3) }</style><article><p>''' + 'Words about otters. ' * 40 + '''</p>
+			<img src="otter.png" alt="An otter" width="200" height="100"><img src="plain.png" width="200" height="100"><img id="far" alt="Far away" width="200" height="100">
+			<img src="otter.png?pixel" alt="pixel" width="1" height="1"><img src="gone.png" alt="Gone" width="200" height="100">
+			<svg width="200" height="100" aria-label="Flow chart"><rect class="box" width="100" height="50"/><text x="5" y="70">start here</text></svg>
+			<svg width="16" height="16"><circle r="8"/></svg><canvas width="120" height="90"></canvas>
+			<script>document.getElementById('far').src = 'http://localhost:' + location.port + '/far.png';
+			document.querySelector('canvas').getContext('2d').fillRect(0, 0, 60, 45);</script></article>''')
 		Path(site, 'story.html').write_text('<title>Story</title><p>A pangolin walked past.</p>')
 		server, base = serve(site)
 		async with async_playwright() as p:
@@ -1248,7 +1293,7 @@ async def main() -> None:
 					checks = [functools.partial(check_groups_and_memory, memory=memory)]
 					if not memory:
 						checks += [check_archive, check_auto_archive_and_triage, check_notes_snooze_nudge_search,
-							check_text_snapshots_bookmarks_backup, check_mirror_and_organizer, check_links_and_topics, check_group_sorting, check_menus, check_page_markdown, check_add_to_group, check_layout, check_group_placing, check_merge_groups, check_archive_shortcut, check_tab_menu, check_no_page_lost, check_agent, check_store_build, check_pages, check_updates]
+							check_text_snapshots_bookmarks_backup, check_mirror_and_organizer, check_links_and_topics, check_group_sorting, check_menus, check_page_markdown, check_page_pictures, check_add_to_group, check_layout, check_group_placing, check_merge_groups, check_archive_shortcut, check_tab_menu, check_no_page_lost, check_agent, check_store_build, check_pages, check_updates]
 					for check in checks:
 						await check(b, base)
 						print('ok', getattr(check, '__name__', 'groups_and_memory'), 'memory' if memory else '')

@@ -28,6 +28,7 @@ Removing the extension deletes what it stored. Files you exported, and bookmarks
 
 ## What leaves your device
 
+* Saving a page as Markdown: its pictures are requested again from the sites that host them, with your cookies for those sites, and written to your Downloads folder. Nothing is sent anywhere else.
 * Agent control: what Thuon asks for is handed to the Thuon page on your own machine (`127.0.0.1` or `localhost`, or another address you enter). What Thuon does with it after that is up to Thuon and its settings. Nothing is handed over for a site you have not allowed, or while the agent is paused.
 * Link checks: when you ask Tab Haven to check bookmarks, your browser contacts those addresses, without cookies, to see whether they still respond.
 * Tab lists display each tab's icon from the address Chrome reports for it.

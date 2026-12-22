@@ -2,7 +2,7 @@
 
 // Injected into a page to turn its readable content into Markdown. No dependencies.
 (function (root) {
-  const SKIP = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'SVG', 'CANVAS', 'IFRAME', 'OBJECT', 'EMBED', 'INPUT', 'SELECT', 'TEXTAREA', 'BUTTON', 'DIALOG', 'AUDIO', 'VIDEO']);
+  const SKIP = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'IFRAME', 'OBJECT', 'EMBED', 'INPUT', 'SELECT', 'TEXTAREA', 'BUTTON', 'DIALOG', 'AUDIO', 'VIDEO']);
   const CHROME = new Set(['NAV', 'ASIDE', 'FOOTER']);
   const BLOCK = new Set(['ADDRESS', 'ARTICLE', 'ASIDE', 'BODY', 'DD', 'DETAILS', 'DIV', 'DL', 'DT', 'FIELDSET', 'FIGCAPTION', 'FIGURE', 'FOOTER', 'FORM', 'HEADER', 'MAIN', 'NAV', 'P', 'SECTION', 'SUMMARY']);
 
@@ -43,6 +43,96 @@
   });
   const inlined = (markdown) => markdown.replace(/\u0000(\d+)\u0000/g, (_, i) =>
     held[Number(i)].split('\n').slice(1, -1).map((l) => '`' + l.trim() + '`').join(' '));
+
+  // Pictures are collected during the walk and written out after the text, by label.
+  const LIMIT = 5e6;
+  const TOTAL = 3e7;
+  // Properties a stylesheet may set on a drawing, which would be lost outside the page.
+  const PAINT = ['fill', 'fill-opacity', 'stroke', 'stroke-width', 'stroke-dasharray', 'stroke-opacity', 'opacity', 'font-family', 'font-size', 'font-weight', 'text-anchor', 'dominant-baseline', 'display', 'visibility'];
+  const pictures = new Map();
+  let stamp = '';
+
+  function refer(alt, source, data) {
+    const key = data || source;
+    if (!pictures.has(key)) pictures.set(key, { label: 'img-' + stamp + '-' + (pictures.size + 1), url: source, data: data || '' });
+    return '![' + escapeText(alt) + '][' + pictures.get(key).label + ']';
+  }
+
+  // Skips tracking pixels, and icons that say nothing.
+  function worthKeeping(el, alt) {
+    const box = el.getBoundingClientRect();
+    const w = box.width || el.naturalWidth || Number(el.getAttribute('width')) || 0;
+    const h = box.height || el.naturalHeight || Number(el.getAttribute('height')) || 0;
+    if (!w || !h) return true;
+    if (w <= 2 && h <= 2) return false;
+    return !!alt || (w >= 48 && h >= 48);
+  }
+
+  const base64 = (text) => {
+    let binary = '';
+    for (const byte of new TextEncoder().encode(text)) binary += String.fromCharCode(byte);
+    return btoa(binary);
+  };
+
+  // The drawing as a standalone file: its styles written in, and shared shapes copied along.
+  function drawing(svg) {
+    const copy = svg.cloneNode(true);
+    const from = [svg, ...svg.querySelectorAll('*')];
+    const to = [copy, ...copy.querySelectorAll('*')];
+    from.forEach((el, i) => {
+      if (!el.style || el.namespaceURI !== 'http://www.w3.org/2000/svg') return;
+      const style = getComputedStyle(el);
+      for (const p of PAINT) to[i].style.setProperty(p, style.getPropertyValue(p));
+    });
+    for (const use of svg.querySelectorAll('use')) {
+      const ref = use.getAttribute('href') || use.getAttribute('xlink:href') || '';
+      const shape = ref.startsWith('#') && document.getElementById(ref.slice(1));
+      if (shape && !svg.contains(shape)) copy.appendChild(document.createElementNS(svg.namespaceURI, 'defs')).appendChild(shape.cloneNode(true));
+    }
+    const box = svg.getBoundingClientRect();
+    if (box.width && box.height) {
+      copy.setAttribute('width', Math.round(box.width));
+      copy.setAttribute('height', Math.round(box.height));
+    }
+    return 'data:image/svg+xml;base64,' + base64(new XMLSerializer().serializeToString(copy));
+  }
+
+  function picture(node, tag) {
+    const title = tag === 'SVG' && node.querySelector(':scope > title');
+    const alt = (node.getAttribute('alt') || node.getAttribute('aria-label') || (title && title.textContent) || '').replace(/\s+/g, ' ').trim();
+    if (!worthKeeping(node, alt)) return '';
+    if (tag === 'SVG') return refer(alt || 'diagram', '', drawing(node));
+    if (tag === 'CANVAS') {
+      try {
+        return refer(alt || 'diagram', '', node.toDataURL('image/png'));
+      } catch (e) {
+        return '*(a drawing that could not be saved)*';
+      }
+    }
+    const lazy = node.getAttribute('data-src') || node.getAttribute('data-lazy-src');
+    const shown = node.currentSrc || node.getAttribute('src') || '';
+    const url = address((lazy && (!node.complete || node.naturalWidth <= 2) ? lazy : shown) || '', ['http:', 'https:', 'data:', 'blob:']);
+    if (!url) return '';
+    return url.startsWith('data:') ? (url.startsWith('data:image/') ? refer(alt, '', url) : '') : refer(alt, url, '');
+  }
+
+  // What the page itself is allowed to read. The rest is left for the worker.
+  async function load(item) {
+    if (item.data || !item.url) return;
+    try {
+      const response = await fetch(item.url, { signal: AbortSignal.timeout(15000) });
+      const blob = response.ok && await response.blob();
+      if (!blob || !blob.type.startsWith('image/') || blob.size > LIMIT) return;
+      item.data = await new Promise((done, fail) => {
+        const reader = new FileReader();
+        reader.onload = () => done(reader.result);
+        reader.onerror = fail;
+        reader.readAsDataURL(blob);
+      });
+    } catch (e) {
+      // Another site without permission to read it, or gone: it stays a link.
+    }
+  }
 
   function children(el, ctx) {
     return Array.from(el.childNodes, (n) => convert(n, ctx)).join('');
@@ -108,11 +198,7 @@
         const label = inner.replace(/\s+/g, ' ').trim();
         return url && label ? (/^\s/.test(inner) ? ' ' : '') + '[' + label + '](' + url + ')' + (/\s$/.test(inner) ? ' ' : '') : inner;
       }
-      case 'IMG': {
-        const url = address(node.currentSrc || node.getAttribute('src') || '', ['http:', 'https:']);
-        const alt = (node.getAttribute('alt') || '').replace(/\s+/g, ' ').trim();
-        return url && alt ? '![' + escapeText(alt) + '](' + url + ')' : '';
-      }
+      case 'IMG': case 'SVG': case 'CANVAS': return picture(node, tag);
       case 'STRONG': case 'B': return wrap('**', children(node, ctx));
       case 'EM': case 'I': return wrap('*', children(node, ctx));
       case 'DEL': case 'S': return wrap('~~', children(node, ctx));
@@ -138,17 +224,29 @@
     return best && best.innerText.length > total * 0.3 ? best : document.body;
   }
 
-  root.thPageMarkdown = function () {
+  root.thPageMarkdown = async function () {
     const region = contentRoot();
     const title = (document.title || location.href).replace(/\s+/g, ' ').trim();
     held.length = 0;
+    pictures.clear();
+    let hash = 5381;
+    for (const c of location.href) hash = (hash * 33 + c.charCodeAt(0)) >>> 0;
+    stamp = hash.toString(36);
     const body = release(tidy(convert(region, { trim: region === document.body })));
     const head = '# ' + escapeText(title) + '\n\nSource: <' + location.href.replace(/>/g, '%3E') + '>\nSaved: ' + new Date().toISOString().slice(0, 10);
     const name = title.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'page';
     // A page that opens with its own title should not state it twice.
     const first = '# ' + escapeText(title);
     const rest = body.startsWith(first + '\n') || body === first ? body.slice(first.length).trim() : body;
-    return { title, url: location.href, filename: name + '.md', markdown: head + '\n\n' + rest + '\n' };
+    const images = Array.from(pictures.values());
+    await Promise.all(images.map(load));
+    let total = 0;
+    for (const item of images) {
+      // Over budget, a picture with an address goes back to being a link.
+      if (item.url && total + item.data.length > TOTAL) item.data = '';
+      total += item.data.length;
+    }
+    return { title, url: location.href, filename: name + '.md', markdown: head + '\n\n' + rest + '\n', images, limit: LIMIT, budget: TOTAL, total };
   };
 
 })(globalThis);

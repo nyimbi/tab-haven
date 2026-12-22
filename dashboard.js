@@ -891,7 +891,9 @@
       const picked = selectedTabs();
       if (picked.length === 0) return toast('Select the tabs whose pages you want saved.');
       // Must be asked straight from the click.
-      if (!(await chrome.permissions.request({ origins: ['http://*/*', 'https://*/*'] }))) return toast('Saving pages needs access to websites.');
+      // Refusing downloads keeps the pictures inside the file instead of in folders.
+      if (!(await chrome.permissions.request({ permissions: ['downloads'], origins: ['http://*/*', 'https://*/*'] })) &&
+        !(await chrome.permissions.contains({ origins: ['http://*/*', 'https://*/*'] }))) return toast('Saving pages needs access to websites.');
       const pages = [];
       const failed = [];
       for (const [i, tab] of picked.entries()) {
