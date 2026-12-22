@@ -1654,6 +1654,7 @@ async def check_explain_video(b: Browser, base: str) -> None:
 	page = await b.page('library.html#settings')
 	# A secret is typed into a password field and never shown again.
 	assert await page.get_attribute('#video-key', 'type') == 'password'
+	assert await page.get_attribute('#video-keys-link', 'href') == 'https://aistudio.google.com/apikey'
 	await page.wait_for_selector('#video-status:has-text("No key saved.")')
 	await page.evaluate("""async () => {
 		await chrome.storage.local.remove(['thGeminiKey', 'thGeminiModel', 'thGithubToken']);
