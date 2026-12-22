@@ -5,5 +5,5 @@ section + section { margin-top: 20px; }
 .muted { color: var(--muted); }
 button, input, select { font: inherit; }
 button, input:not([type="color"], [type="checkbox"]), select { color: inherit; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; }
-input[name="pattern"] { flex: 1; min-width: 12em; }
+input[name="pattern"], input[name="name"] { flex: 1; min-width: 12em; }
 .chip { width: 28px; height: 28px; padding: 0; border-radius: 50%; }

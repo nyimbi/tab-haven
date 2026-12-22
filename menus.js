@@ -165,6 +165,8 @@ async function runMenu(info, tab) {
   switch (command) {
     case 'merge-here':
       return flash(tab.id, await mergeHere(tab));
+    case 'subgroup':
+      return chrome.windows.create({ url: chrome.runtime.getURL('subgroup.html?tabs=' + targets.join(',')), type: 'popup', width: 420, height: 220 });
     case 'group-site':
       return flash(tab.id, await groupSite(tab));
     case 'move-top':

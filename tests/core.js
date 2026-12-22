@@ -37,6 +37,9 @@ const ids = (list) => list.map((t) => t.id).join();
   ck('only real colors are kept in rules', TH.sanitizeConfig({ colorRules: [{ pattern: 'a', color: 'red' }, { pattern: '', color: '#000000' }, ...rules] }).colorRules.length === 3);
   const menuIds = TH.menuItems().map((i) => i.id);
   ck('both menus offer colors, custom and none', ['tab-color:#d93025', 'tab-color:custom', 'tab-color:none', 'color:#d93025', 'color:none'].every((i) => menuIds.includes(i)));
+  const fam = [{ id: 1, windowId: 1, title: 'Work' }, { id: 2, windowId: 1, title: 'Fun' }, { id: 3, windowId: 1, title: 'Work / API' }, { id: 4, windowId: 2, title: 'Work / Docs' }, { id: 5, windowId: 1, title: 'Lost / X' }];
+  ck('a family is the subgroups in the same window', ids(TH.family(fam, 1)) === '3' && ids(TH.family(fam, 3)) === '' && TH.parentTitle('a/b') === '' && TH.parentTitle(' / x') === '');
+  ck('subgroups follow their parent, orphans stay put', ids(TH.familyOrder(fam)) === '1,3,2,4,5', ids(TH.familyOrder(fam)));
   const b64 = (bytes) => Buffer.from(bytes).toString('base64');
   ck('pictures are typed by an allowed list and their first bytes', TH.pictureKind('data:image/PNG;base64,' + b64([137, 80, 78, 71, 13, 10])) === 'png' &&
     TH.pictureKind('data:image/SVG+XML,<svg/>') === 'svg' && TH.pictureKind('data:image/html;base64,' + b64([60, 115])) === '' &&

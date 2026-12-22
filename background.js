@@ -230,7 +230,7 @@ async function ungroupTabs(tabIds) {
 async function createGroup(windowId, tabIds, name) {
   const groupId = await chrome.tabs.group({ tabIds, createProperties: { windowId } });
   await chrome.tabGroups.update(groupId, {
-    title: String(name).slice(0, 40),
+    title: String(name).slice(0, 83),
     color: TH.colorForGroupName(name)
   });
   return groupId;
@@ -264,7 +264,7 @@ async function groupTabsByMode(mode, scopeTabIds) {
       byWindow.get(t.windowId).push(t.id);
     }
     for (const [windowId, ids] of byWindow.entries()) {
-      const found = groups.find((g) => g.windowId === windowId && g.title === String(name).slice(0, 40));
+      const found = groups.find((g) => g.windowId === windowId && g.title === String(name).slice(0, 83));
       if (ids.length < 2 && !found) continue; // avoid singleton noise
       try {
         if (found) await chrome.tabs.group({ tabIds: ids, groupId: found.id });
@@ -516,6 +516,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         return await applyGroupRules(msg.tabIds || null);
       case 'measureHeap':
         return await measureHeapForTabs(msg.tabIds || []);
+      case 'newSubgroup':
+        return await newSubgroup(msg.tabIds, msg.name);
       case 'setTabColor':
         return await setTabColor(msg.tabIds, msg.color);
       case 'repaintTab':
@@ -535,4 +537,4 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 });
 
 // Loaded last: it uses the declarations above while it is being evaluated.
-importScripts('features.js', 'organizer.js', 'colors.js', 'menus.js');
+importScripts('features.js', 'organizer.js', 'colors.js', 'subgroups.js', 'menus.js');

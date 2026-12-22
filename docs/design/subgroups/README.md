@@ -29,3 +29,4 @@
 
 1. Kept state in the group name over a stored table: Chrome gives groups new ids after a restart.
 2. A supplied description of another extension says it hides subgroups on collapse. The API offers no way to hide a label, so that is a non-goal here.
+3. Build: Chrome reports a rename on each keystroke, so subgroups are renamed once typing pauses. A rename or recolor is skipped when two parents share a name. The dashboard and tab menu ask for the name in a small window.

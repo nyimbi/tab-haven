@@ -53,7 +53,7 @@
     const v = view();
     const numbers = windowNumbers(v.tabs);
     const label = (g) => (g.title || '(unnamed group)') + (numbers.size > 1 ? ' (window ' + numbers.get(g.windowId) + ')' : '');
-    $('act-group').innerHTML = option('', 'Add to group…') + option('new', 'New group…') +
+    $('act-group').innerHTML = option('', 'Add to group…') + option('new', 'New group…') + option('sub', 'New subgroup…') +
       v.groups.slice().sort((a, b) => label(a).localeCompare(label(b))).map((g) => option(g.id, label(g))).join('');
   }
 
@@ -98,7 +98,8 @@
         const tabs = chosen();
         if (!value) return;
         if (tabs.length === 0) return void toast('Select some tabs first.');
-        if (value === 'new') askNew(tabs);
+        if (value === 'sub') chrome.windows.create({ url: 'subgroup.html?tabs=' + tabs.map((t) => t.id).join(','), type: 'popup', width: 420, height: 220 });
+        else if (value === 'new') askNew(tabs);
         else add({ tabIds: tabs.map((t) => t.id), groupId: Number(value) });
       });
       sync();

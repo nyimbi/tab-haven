@@ -471,6 +471,7 @@
       strip('tab-color', 'Color'),
       ...colors.map(([k, v]) => strip('tab-color:' + k, v, 'tab-color')),
       strip('tab-groups', 'Tab groups'),
+      strip('tab-subgroup', 'New subgroup…', 'tab-groups'),
       strip('tab-group-site', 'Group tabs from this website', 'tab-groups'),
       strip('tab-merge-here', "Merge this window's groups into this one", 'tab-groups'),
       strip('tab-collapse-groups', 'Collapse all', 'tab-groups'),
@@ -604,6 +605,33 @@
     return [true, false].flatMap((manual) => newest.filter((r) => (r.reason === 'manual') === manual).slice(keep)).map((r) => r.id);
   }
 
+  // A subgroup is a group named "Parent / Child": the name is the whole record.
+  const SUBGROUP_SEP = ' / ';
+  const parentTitle = (title) => {
+    const at = String(title || '').indexOf(SUBGROUP_SEP);
+    return at > 0 ? title.slice(0, at) : '';
+  };
+
+  // The subgroups of a group, in its window.
+  function family(groups, parentId) {
+    const parent = groups.find((g) => g.id === parentId);
+    if (!parent || !parent.title || parentTitle(parent.title)) return [];
+    return groups.filter((g) => g.windowId === parent.windowId && parentTitle(g.title) === parent.title);
+  }
+
+  // The same groups, with each subgroup moved up to follow its parent.
+  function familyOrder(groups) {
+    const placed = new Set();
+    const out = [];
+    const put = (g) => { if (!placed.has(g)) { placed.add(g); out.push(g); } };
+    for (const g of groups) {
+      if (parentTitle(g.title) && groups.some((p) => p.windowId === g.windowId && p.title === parentTitle(g.title))) continue;
+      put(g);
+      for (const sub of groups) if (g.title && !parentTitle(g.title) && sub.windowId === g.windowId && parentTitle(sub.title) === g.title) put(sub);
+    }
+    return out;
+  }
+
   function classifyLink(status) {
     if (status === 0) return 'unreachable';
     if (status === 404 || status === 410) return 'dead';
@@ -616,6 +644,6 @@
     effectiveLastUsed, updateAge, autoArchiveCandidates, triageQueue, makeArchiveEntry,
     searchItems, xmlEscape, omniboxSuggestions, snoozeTime, buildSnapshot, snapshotSignature,
     exportMarkdown, exportJson, buildBackup, parseBackup, analyzeBookmarks, flattenBookmarks, listFolders, holdsNothing, otherBookmarks, emptyFolders,
-    duplicateFolders, planFiling, isPublicHttpUrl, classifyLink, mayFetchPicture, pictureKind, snapshotsToDrop
+    duplicateFolders, planFiling, isPublicHttpUrl, classifyLink, mayFetchPicture, pictureKind, snapshotsToDrop, SUBGROUP_SEP, parentTitle, family, familyOrder
   });
 })(typeof globalThis !== 'undefined' ? globalThis : this);

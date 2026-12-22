@@ -114,6 +114,12 @@ The color stays with that tab through reloads and restarts. You can also color b
 
 Chrome lets no extension paint the tab itself, so this works on the icon. The first time, it asks for website access. Chrome's own pages and its PDF viewer cannot be colored, and a sleeping tab gets its color when it wakes.
 
+### Subgroups
+
+Chrome's groups cannot hold groups, so Tab Haven fakes the second level. Select some tabs inside a group and choose **Tab groups > New subgroup…** from the tab menu (or **Add to group > New subgroup…** on the dashboard). "Work" gets a neighbour called "Work / API", in the same color.
+
+From then on, collapsing, expanding, recoloring or renaming "Work" does the same to its subgroups, and moving all groups keeps them together. The name is the whole secret: call any group "Work / Docs" and it joins the family. Chrome still shows every label, there is no third level, and two parent groups in one window need different names.
+
 ## Chapter 3: Where on earth is that page?
 
 One search box looks through open tabs, the archive, snoozed tabs and your notes. You'll find it in the popup, side panel and Library, or type `th` and a space in the address bar. If you want your browsing history and bookmarks searched too, press **Include history** or **Include bookmarks** in the Library and say yes when Chrome asks.

@@ -854,7 +854,8 @@ function placeGroups(where) {
     const previous = [];
     let failed = 0;
     for (const windowId of new Set(groups.map((g) => g.windowId))) {
-      const mine = groups.filter((g) => g.windowId === windowId);
+      const titles = new Map((await chrome.tabGroups.query({ windowId })).map((g) => [g.id, g.title]));
+      const mine = TH.familyOrder(groups.filter((g) => g.windowId === windowId).map((g) => ({ ...g, title: titles.get(g.groupId) || '' })));
       const total = tabs.filter((t) => t.windowId === windowId).length;
       let next = where === 'first' ? tabs.filter((t) => t.windowId === windowId && t.pinned).length
         : total - mine.reduce((n, g) => n + g.size, 0);

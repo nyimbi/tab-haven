@@ -1355,6 +1355,61 @@ async def check_tab_color(b: Browser, base: str) -> None:
 	await page.close()
 
 
+async def check_subgroups(b: Browser, base: str) -> None:
+	ev = b.worker.evaluate
+	ids = [await b.open(f'{base}story.html?s{n}') for n in range(5)]
+	parent = await ev('async i => { const g = await chrome.tabs.group({tabIds: i}); await chrome.tabGroups.update(g, {title: "Proj", color: "green"}); return g }', ids[:4])
+	# Other checks leave groups of their own in other windows.
+	window = await ev('async i => (await chrome.tabs.get(i)).windowId', ids[0])
+	groups = 'async w => (await chrome.tabGroups.query({windowId: w})).filter(g => g.title.startsWith("Proj") || g.title.startsWith("Job"))'
+	order = 'async i => (await Promise.all(i.map(id => chrome.tabs.get(id)))).sort((a, b) => a.index - b.index).map(t => i.indexOf(t.id))'
+
+	async def family() -> dict:
+		return {g['title']: g for g in await ev(groups, window)}
+
+	async def settle(check, what: str) -> None:
+		for _ in range(30):
+			now = await family()
+			if check(now):
+				return
+			await b.home.wait_for_timeout(200)
+		raise AssertionError(f'{what}: {await family()}')
+
+	assert (await b.send({'type': 'newSubgroup', 'tabIds': ids[:4], 'name': 'All'}))['error']
+	assert (await b.send({'type': 'newSubgroup', 'tabIds': ids[3:], 'name': 'Mixed'}))['error']
+	twin = await b.open(base + 'story.html?twin')
+	await ev('async i => { const g = await chrome.tabs.group({tabIds: [i]}); await chrome.tabGroups.update(g, {title: "Proj"}); return g }', twin)
+	assert 'Two groups' in (await b.send({'type': 'newSubgroup', 'tabIds': [ids[1]], 'name': 'API'}))['error']
+	await ev('async i => chrome.tabs.remove(i)', twin)
+	await b.send({'type': 'newSubgroup', 'tabIds': [ids[1]], 'name': 'API'})
+	await b.send({'type': 'newSubgroup', 'tabIds': [ids[0]], 'name': 'Docs'})
+	now = await family()
+	assert set(now) == {'Proj', 'Proj / API', 'Proj / Docs'} and {g['color'] for g in now.values()} == {'green'}, now
+	assert await ev(order, ids) == [2, 3, 1, 0, 4], await ev(order, ids)
+
+	await ev('async i => chrome.tabs.update(i, {active: true})', ids[4])
+	await ev('async g => chrome.tabGroups.update(g, {collapsed: true})', parent)
+	await settle(lambda f: all(g['collapsed'] for g in f.values()), 'collapse')
+	await ev('async g => chrome.tabGroups.update(g, {collapsed: false})', parent)
+	await settle(lambda f: not any(g['collapsed'] for g in f.values()), 'expand')
+	await ev('async g => chrome.tabGroups.update(g, {color: "red"})', parent)
+	await settle(lambda f: {g['color'] for g in f.values()} == {'red'}, 'recolor')
+	# As typed, a letter at a time.
+	for name in ('Wor', '', 'J', 'Jo', 'Job'):
+		await ev('async a => chrome.tabGroups.update(a[0], {title: a[1]})', [parent, name])
+	await settle(lambda f: set(f) == {'Job', 'Job / API', 'Job / Docs'}, 'rename')
+
+	# Placing groups brings a scattered family back together.
+	await ev('async () => { const g = (await chrome.tabGroups.query({title: "Job / API"}))[0]; await chrome.tabGroups.move(g.id, {index: -1}) }')
+	await b.send({'type': 'placeGroups', 'where': 'last'})
+	got = await ev(order, ids)
+	assert got == [4, 2, 3, 0, 1], got
+
+	await ev('async i => chrome.tabs.ungroup(i)', ids[2:4])
+	assert set(await family()) == {'Job / API', 'Job / Docs'}
+	await ev('async i => chrome.tabs.remove(i)', ids)
+
+
 async def check_store_build(b: Browser, base: str) -> None:
 	import zipfile
 	out = subprocess.run(['node', 'tools/package.js'], cwd=SRC, check=True, capture_output=True, text=True).stdout.strip()
@@ -1447,7 +1502,7 @@ async def main() -> None:
 					checks = [functools.partial(check_groups_and_memory, memory=memory)]
 					if not memory:
 						checks += [check_archive, check_auto_archive_and_triage, check_notes_snooze_nudge_search,
-							check_text_snapshots_bookmarks_backup, check_mirror_and_organizer, check_links_and_topics, check_group_sorting, check_menus, check_page_markdown, check_page_pictures, check_hostile_pictures, check_add_to_group, check_layout, check_group_placing, check_merge_groups, check_archive_shortcut, check_tab_menu, check_no_page_lost, check_agent, check_review_fixes, check_tab_color, check_store_build, check_pages, check_updates]
+							check_text_snapshots_bookmarks_backup, check_mirror_and_organizer, check_links_and_topics, check_group_sorting, check_menus, check_page_markdown, check_page_pictures, check_hostile_pictures, check_add_to_group, check_layout, check_group_placing, check_merge_groups, check_archive_shortcut, check_tab_menu, check_no_page_lost, check_agent, check_review_fixes, check_tab_color, check_subgroups, check_store_build, check_pages, check_updates]
 					for check in checks:
 						await check(b, base)
 						print('ok', getattr(check, '__name__', 'groups_and_memory'), 'memory' if memory else '')
