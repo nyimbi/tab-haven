@@ -91,7 +91,8 @@ $('revoke').addEventListener('click', async () => {
 });
 
 $('origins').addEventListener('change', async (event) => {
-  await send('set_origins', { origins: event.target.value.split(/[\s,]+/).filter(Boolean) });
+  const r = await send('set_origins', { origins: event.target.value.split(/[\s,]+/).filter(Boolean) });
+  if (r && !r.ok) alert(r.error);
   event.target.blur();
   refresh();
 });

@@ -35,13 +35,30 @@
     return String(explicit).replace(/\s+/g, ' ').trim().slice(0, 120);
   }
 
+  // A number that passes the card check digit is treated as a card, whatever its field is called.
+  function looksLikeCard(value) {
+    const digits = String(value || '').replace(/[ -]/g, '');
+    if (!/^\d{13,19}$/.test(digits)) return false;
+    let sum = 0;
+    for (let i = 0; i < digits.length; i++) {
+      const d = Number(digits[digits.length - 1 - i]) * (i % 2 ? 2 : 1);
+      sum += d > 9 ? d - 9 : d;
+    }
+    return sum % 10 === 0;
+  }
+
+  const SECRET = /pass(word|code|wd)|pwd|otp|2fa|two.?factor|card.?(number|num|no)\b|cc.?(num|exp|csc|cvc)|cvc|cvv|csc|expir|secur\w*.?code|social.?security|iban|account.?number|routing.?number|secret|(^|[^a-z])(pin|ssn)([^a-z]|$)/i;
+
   function isSensitive(el) {
     const type = String(el.getAttribute('type') || '').toLowerCase();
     const auto = String(el.getAttribute('autocomplete') || '').toLowerCase();
     return type === 'password' || auto.includes('one-time-code') ||
-      auto.includes('cc-') || /pass(word|code)|otp|2fa|two.factor/i.test(
-        `${labelFor(el)} ${el.getAttribute('name') || ''}`);
+      auto.includes('cc-') || looksLikeCard(el.value) || [labelFor(el), el.getAttribute('name'), el.id, el.getAttribute('placeholder')]
+      .some((s) => SECRET.test(s || ''));
   }
+
+  // Also true of a container holding such a field.
+  const holdsSecret = (el) => isSensitive(el) || Array.from(el.querySelectorAll('input, textarea, select')).some(isSensitive);
 
   // Login / 2FA / CAPTCHA walls are the owner's job, not the agent's.
   function handoffReason() {
@@ -154,6 +171,7 @@
         return { ok: true, action, ref };
       }
       case 'read': {
+        if (holdsSecret(el)) return { ok: false, handoff: true, error: 'refusing to read credentials' };
         return { ok: true, action, ref, text: String(el.innerText || el.value || '').slice(0, 4000) };
       }
       default:
@@ -164,7 +182,9 @@
   chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     if (!msg || msg.channel !== 'thuon-agent') return false;
     try {
-      if (msg.op === 'ping') sendResponse({ ok: true, version: 1 });
+      // The owner approved a site, not whatever the tab has moved on to since.
+      if (msg.op !== 'ping' && msg.origin !== location.origin) sendResponse({ ok: false, error: 'the tab has moved to another site' });
+      else if (msg.op === 'ping') sendResponse({ ok: true, version: 1 });
       else if (msg.op === 'snapshot') sendResponse({ ok: true, snapshot: snapshot() });
       else if (msg.op === 'act') sendResponse(act(msg.ref, msg.action, msg.value));
       else sendResponse({ ok: false, error: `unknown op ${msg.op}` });

@@ -36,6 +36,7 @@ const chrome = {
   },
   tabs: {
     query: async () => [activeTab],
+    get: async () => ({ id: 99, url: 'https://pay.example.com/', title: 'Secret' }),
     sendMessage: async (id, msg) => {
       sent.push(msg);
       if (msg.op === 'ping') return { ok: true };
@@ -124,6 +125,26 @@ function call(op, params = {}, sender = OWN) {
     (await call('status', {}, other)).ok === true && (await call('status', {}, thuon)).ok === false);
   const bad = await call('allow_site', { origin: 'http://localhost/<a href=x>y</a>' });
   ck('an allowed site must be a bare origin', bad.ok === false && /origin/.test(bad.error), JSON.stringify(bad));
+
+  await call('set_origins', { origins: ['http://127.0.0.1:5111'] });
+  const lan = await call('set_origins', { origins: ['http://192.168.0.9:5111', 'https://localhost:5111'] });
+  ck('only loopback http can be trusted', lan.ok === false && /localhost/.test(lan.error), JSON.stringify(lan));
+  const before = (await call('get_log', { limit: 500 })).log.length;
+  for (let i = 0; i < 20; i++) await call('x'.repeat(5000), {}, other);
+  ck('strangers cannot fill the log', (await call('get_log', { limit: 500 })).log.length === before);
+  await call('x'.repeat(5000), {}, thuon);
+  ck('logged names are short', (await call('get_log', { limit: 1 })).log[0].op.length <= 40);
+  const start = (await call('get_log', { limit: 500 })).log.length;
+  await Promise.all(Array.from({ length: 20 }, () => call('allow_site', { origin: 'https://jobs.example.com' })));
+  ck('overlapping calls are all logged', (await call('get_log', { limit: 500 })).log.length === start + 20);
+  await call('set_paused', { paused: true });
+  const peek = await call('status', { tabId: 99 }, thuon);
+  ck('a page cannot pick a tab or read an unallowed title', peek.title === undefined && peek.tabId === undefined && !JSON.stringify(peek).includes('Secret'), JSON.stringify(peek));
+  ck('the Agent page can pick a tab', (await call('status', { tabId: 99 })).title === 'Secret');
+  await call('set_paused', { paused: false });
+  sent = [];
+  await call('snapshot', {}, thuon);
+  ck('the page is told which site was approved', sent.some((m) => m.op === 'snapshot' && m.origin === 'https://jobs.example.com'), JSON.stringify(sent));
 
   // The log is a bounded ring buffer.
   for (let i = 0; i < 520; i++) await call('snapshot');

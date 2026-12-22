@@ -41,11 +41,16 @@
     return Boolean(paused);
   }
 
-  async function log(entry) {
-    const data = await chrome.storage.local.get([LOG_KEY]);
-    const rows = data[LOG_KEY] || [];
-    rows.unshift({ at: Date.now(), ...entry });
-    await chrome.storage.local.set({ [LOG_KEY]: rows.slice(0, LOG_CAP) });
+  // One writer at a time, or overlapping calls lose entries.
+  let logged = Promise.resolve();
+  function log(entry) {
+    logged = logged.then(async () => {
+      const data = await chrome.storage.local.get([LOG_KEY]);
+      const rows = data[LOG_KEY] || [];
+      rows.unshift({ at: Date.now(), ...entry, op: String(entry.op).slice(0, 40) });
+      await chrome.storage.local.set({ [LOG_KEY]: rows.slice(0, LOG_CAP) });
+    }).catch(console.error);
+    return logged;
   }
 
   async function getLog(limit = 100) {
@@ -67,10 +72,13 @@
     return data[ORIGINS_KEY] || DEFAULT_ORIGINS;
   }
 
+  const isOwn = (sender) => String(sender.url || '').startsWith(chrome.runtime.getURL(''));
+  const isTrusted = async (sender) => !sender.frameId && (await trustedOrigins()).includes(originOf(sender.url));
+
   // Why a caller may not do this, or '' when it may.
   async function refusal(op, params, sender) {
-    if (String(sender.url || '').startsWith(chrome.runtime.getURL(''))) return '';
-    if (sender.frameId || !(await trustedOrigins()).includes(originOf(sender.url))) return 'this page is not trusted to control the agent';
+    if (isOwn(sender)) return '';
+    if (!(await isTrusted(sender))) return 'this page is not trusted to control the agent';
     if (!PAGE_OPS.has(op) || (op === 'set_paused' && params.paused !== true)) return `${op} can only be done from Tab Haven's own pages`;
     return '';
   }
@@ -133,8 +141,8 @@
     try {
       await ensureInjected(tab.id);
       const msg = op === 'act'
-        ? { channel: 'thuon-agent', op: 'act', ref: params.ref, action: params.action, value: params.value }
-        : { channel: 'thuon-agent', op: 'snapshot' };
+        ? { channel: 'thuon-agent', op: 'act', ref: params.ref, action: params.action, value: params.value, origin }
+        : { channel: 'thuon-agent', op: 'snapshot', origin };
       const reply = await chrome.tabs.sendMessage(tab.id, msg);
       await log({ origin, op, ref: params.ref || '', action: params.action || '',
         outcome: reply && reply.ok ? 'ok' : 'error', error: (reply && reply.error) || '' });
@@ -151,7 +159,8 @@
     const params = msg.params || {};
     const refused = await refusal(msg.op, params, sender);
     if (refused) {
-      await log({ origin: originOf(sender.url), op: String(msg.op), outcome: 'refused', error: refused });
+      // Strangers are not logged: they could push out the record of what really happened.
+      if (await isTrusted(sender)) await log({ origin: originOf(sender.url), op: msg.op, outcome: 'refused', error: refused });
       return { ok: false, error: refused };
     }
     switch (msg.op) {
@@ -159,9 +168,11 @@
       case 'act': return call('act', params);
       case 'status': {
         // The Agent page names the tab it is about; Thuon means the one in front.
-        const tab = params.tabId ? await chrome.tabs.get(params.tabId) : await activeTab();
+        const tab = params.tabId && isOwn(sender) ? await chrome.tabs.get(params.tabId) : await activeTab();
         const origin = originOf(tab.url);
-        return { ok: true, origin, title: tab.title, ...(await siteState(origin)), paused: await isPaused() };
+        const state = await siteState(origin);
+        // A title is page content: a web page sees it only for a site it may read.
+        return { ok: true, origin, ...(isOwn(sender) || state.allowed ? { title: tab.title } : {}), ...state, paused: await isPaused() };
       }
       case 'allow_site': return { ok: true, record: await allowSite(params.origin) };
       case 'revoke_site': return { ok: true, revoked: await revokeSite(params.origin) };
@@ -171,6 +182,10 @@
       case 'get_origins': return { ok: true, origins: await trustedOrigins() };
       case 'set_origins': {
         const origins = (params.origins || []).map(originOf).filter(Boolean);
+        // The bridge is only placed on this machine's pages.
+        if (origins.some((o) => !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(o))) {
+          return { ok: false, error: 'Only http://localhost or http://127.0.0.1 addresses can be trusted.' };
+        }
         await chrome.storage.local.set({ [ORIGINS_KEY]: origins });
         await log({ origin: origins.join(' '), op: 'set_origins', outcome: 'ok' });
         return { ok: true, origins };
