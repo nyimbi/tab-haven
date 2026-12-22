@@ -134,6 +134,7 @@ async function groupSite(tab) {
 async function groupUngrouped(windowId, how) {
   const ids = (await chrome.tabs.query({ windowId })).filter((t) => !t.pinned && t.groupId === -1).map((t) => t.id);
   if (!ids.length) return false;
+  if (how === 'date') return groupByDate(windowId, ids);
   if (how === 'site') return (await groupTabsByMode('domain', ids)).tabsGrouped > 0;
   const other = (await chrome.tabGroups.query({ windowId })).find((g) => g.title === 'Other');
   return !(await addToGroup(other ? { tabIds: ids, groupId: other.id } : { tabIds: ids, name: 'Other', windowId })).error;

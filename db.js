@@ -2,13 +2,13 @@
 
 // Small IndexedDB wrapper shared by the service worker and extension pages.
 (function (root) {
-  const STORES = { archive: 'id', notes: 'key', pages: 'key', ages: 'key', snapshots: 'id', snoozed: 'id' };
+  const STORES = { archive: 'id', notes: 'key', pages: 'key', ages: 'key', snapshots: 'id', snoozed: 'id', projects: 'id', highlights: 'id' };
   let opening = null;
 
   function open() {
     if (!opening) {
       opening = new Promise((resolve, reject) => {
-        const req = indexedDB.open('tab-haven', 1);
+        const req = indexedDB.open('tab-haven', 2);
         req.onupgradeneeded = () => {
           for (const [name, keyPath] of Object.entries(STORES)) {
             if (!req.result.objectStoreNames.contains(name)) req.result.createObjectStore(name, { keyPath });

@@ -17,6 +17,9 @@
       <button class="pill" data-nav="archive">Archive</button>
       <button class="pill" data-nav="triage">Triage</button>
       <button class="pill" data-nav="tidy">Tidy</button>
+      <button class="pill" data-nav="projects">Projects</button>
+      <button class="pill" data-nav="windows">Windows</button>
+      <button class="pill" data-nav="history">History</button>
       <button class="pill" data-nav="snoozed">Snoozed</button>
       <button class="pill" data-nav="snapshots">Snapshots</button>
       <button class="pill" data-nav="bookmarks">Bookmarks</button>
@@ -71,6 +74,26 @@
 
     <section class="panel" data-view="tidy" hidden>
       <div id="tidy"></div>
+    </section>
+
+    <section class="panel" data-view="projects" hidden>
+      <form id="project-form" class="inline-form">
+        <input name="name" class="text-input" maxlength="60" required placeholder="Project name" aria-label="Project name">
+        <select name="window" id="project-window" aria-label="Window to save"></select>
+        <label class="check-label"><input type="checkbox" name="away"> Put it away (close its tabs)</label>
+        <button class="btn btn-small btn-primary">Save project</button>
+      </form>
+      <ul id="project-list" class="rows"></ul>
+    </section>
+
+    <section class="panel" data-view="windows" hidden>
+      <p class="muted">Drag a tab or group onto another window, or use its "Move to" menu. Names last until Chrome restarts.</p>
+      <div id="window-list"></div>
+    </section>
+
+    <section class="panel" data-view="history" hidden>
+      <p class="muted">The last 30 bulk actions.</p>
+      <ul id="history-list" class="rows"></ul>
     </section>
 
     <section class="panel" data-view="snoozed" hidden>

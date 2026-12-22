@@ -128,6 +128,7 @@ function archiveTabs(tabIds, reason) {
     await mirrorRemove(existing.filter((x) => replaced.includes(x.id)));
     await mirrorAdd(Array.from(entries.values(), (e) => e.entry).filter((e) => !failed.includes(e.id)));
     dirty();
+    if (removed.size) await logAction('Archived ' + removed.size + ' tabs', { type: 'undoBatch', batchId });
     return { archived: removed.size, skipped: tabIds.length - removed.size, batchId };
   });
 }
@@ -271,6 +272,7 @@ function snoozeTabs(tabIds, wakeAt) {
     const removed = new Set(await removeTabs(rows.map((r) => r.tabId)));
     await DB.delMany('snoozed', rows.filter((r) => !removed.has(r.tabId)).map((r) => r.id));
     dirty();
+    if (removed.size) await logAction('Snoozed ' + removed.size + ' tabs', { type: 'wakeSnoozed', ids: rows.filter((r) => removed.has(r.tabId)).map((r) => r.id) });
     return { snoozed: removed.size };
   });
 }
@@ -320,6 +322,10 @@ async function dailySnapshot() {
 async function restoreSnapshot(id) {
   const snap = await DB.get('snapshots', id);
   if (!snap) return { error: 'Snapshot not found.' };
+  return openSaved(snap);
+}
+
+async function openSaved(snap) {
   let opened = 0;
   const made = new Map();
   for (const saved of snap.windows) {
@@ -777,6 +783,7 @@ function addToGroup(msg) {
       }
       grouped += ids.length;
     }
+    await logAction('Grouped ' + grouped + ' tabs', { type: 'undoAddToGroup', previous: before });
     return { grouped, skipped: wanted.size - grouped, name: target ? target.title : name, previous: before };
   });
 }

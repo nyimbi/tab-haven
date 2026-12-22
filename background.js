@@ -199,7 +199,10 @@ async function closeTabs(tabIds) {
   const ids = (tabIds || []).filter((id) => id != null);
   if (ids.length === 0) return { closed: 0 };
   await snapshotBeforeClose(ids.length);
-  return { closed: (await removeTabs(ids)).length };
+  const rows = await reopenRows(ids);
+  const closed = await removeTabs(ids);
+  if (closed.length) await logAction('Closed ' + closed.length + ' tabs', { type: 'reopen', rows: rows.filter((r) => closed.includes(r.tabId)) });
+  return { closed: closed.length };
 }
 
 async function focusTab(tabId, windowId) {

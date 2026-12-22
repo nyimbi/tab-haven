@@ -1465,6 +1465,56 @@ async def check_tidy(b: Browser, base: str) -> None:
 			await ev('async i => chrome.tabs.remove(i)', t['id'])
 
 
+async def check_organise(b: Browser, base: str) -> None:
+	ev = b.worker.evaluate
+	await ev('u => chrome.windows.create({url: [u + "story.html?o0", u + "story.html?o1", u + "story.html?o2", u + "story.html?o3"]})', base)
+	await b.home.wait_for_timeout(1000)
+	tabs = sorted([t for t in await b.tabs() if '?o' in t['url']], key=lambda t: t['index'])
+	ids, window = [t['id'] for t in tabs], tabs[0]['windowId']
+	titles = 'async i => Promise.all(i.map(async id => { const g = (await chrome.tabs.get(id)).groupId; return g === -1 ? "" : (await chrome.tabGroups.get(g)).title }))'
+	await ev('async a => runMenu({menuItemId: "tab-ungrouped:date"}, await chrome.tabs.get(a))', ids[1])
+	assert set(await ev(titles, ids)) == {'Today'}, await ev(titles, ids)
+
+	# Undo from the history list puts the grouping back.
+	latest = (await b.send({'type': 'history'}))['items'][0]
+	assert latest['label'] == 'Grouped 4 tabs' and (await b.send({'type': 'undoAction', 'id': latest['id']}))['ok']
+	assert set(await ev(titles, ids)) == {''}
+
+	# Groupings made by earlier checks would outvote this one.
+	await ev('() => chrome.storage.local.remove("thHabits")')
+	await b.send({'type': 'addToGroup', 'tabIds': ids[:3], 'name': 'Deep', 'windowId': window})
+	await b.home.wait_for_timeout(5000)
+	tidy = await b.send({'type': 'tidy'})
+	assert any(s['group'] == 'Deep' for s in tidy['suggestions']), tidy['suggestions']
+
+	saved = await b.send({'type': 'saveProject', 'name': 'Otters', 'windowId': window, 'putAway': False})
+	assert saved['saved'] == 4, saved
+	group = (await ev('async i => (await chrome.tabs.get(i)).groupId', ids[0]))
+	moved = await b.send({'type': 'moveToWindow', 'groupId': group, 'windowId': 'new'})
+	assert moved['moved'] == 3 and await ev(titles, ids[:3]) == ['Deep'] * 3, moved
+	await b.send({'type': 'nameWindow', 'windowId': moved['windowId'], 'name': 'Research'})
+	assert any(w['name'] == 'Research' and len(w['tabs']) == 3 for w in (await b.send({'type': 'windowList'}))['windows'])
+
+	await b.send({'type': 'setConfig', 'patch': {'sleepCollapsedEnabled': True, 'sleepCollapsedMinutes': 1}})
+	await ev('async g => chrome.tabGroups.update(g, {collapsed: true})', group)
+	await b.home.wait_for_timeout(500)
+	assert (await b.send({'type': 'sleepCollapsed'}))['discarded'] == 0
+	slept = await b.send({'type': 'sleepCollapsed', 'now': int(time.time() * 1000) + 120000})
+	assert slept['discarded'] >= 2, slept
+	await b.send({'type': 'setConfig', 'patch': {'sleepCollapsedEnabled': False}})
+
+	await b.send({'type': 'closeTabs', 'tabIds': [t['id'] for t in await b.tabs() if '?o' in t['url']]})
+	latest = (await b.send({'type': 'history'}))['items'][0]
+	assert latest['label'].startswith('Closed') and (await b.send({'type': 'undoAction', 'id': latest['id']}))['ok']
+	opened = await b.send({'type': 'openProject', 'id': saved['id']})
+	assert opened['opened'] == 4, opened
+	for view in ('projects', 'windows', 'history', 'tidy'):
+		page = await b.page(f'library.html#{view}')
+		await page.wait_for_selector(f'[data-view="{view}"] li')
+		await page.close()
+	await b.send({'type': 'closeTabs', 'tabIds': [t['id'] for t in await b.tabs() if '?o' in t['url']]})
+
+
 async def check_store_build(b: Browser, base: str) -> None:
 	import zipfile
 	out = subprocess.run(['node', 'tools/package.js'], cwd=SRC, check=True, capture_output=True, text=True).stdout.strip()
@@ -1557,7 +1607,7 @@ async def main() -> None:
 					checks = [functools.partial(check_groups_and_memory, memory=memory)]
 					if not memory:
 						checks += [check_archive, check_auto_archive_and_triage, check_notes_snooze_nudge_search,
-							check_text_snapshots_bookmarks_backup, check_mirror_and_organizer, check_links_and_topics, check_group_sorting, check_menus, check_page_markdown, check_page_pictures, check_hostile_pictures, check_add_to_group, check_layout, check_group_placing, check_merge_groups, check_archive_shortcut, check_tab_menu, check_no_page_lost, check_agent, check_review_fixes, check_tab_color, check_subgroups, check_group_ungrouped, check_tidy, check_store_build, check_pages, check_updates]
+							check_text_snapshots_bookmarks_backup, check_mirror_and_organizer, check_links_and_topics, check_group_sorting, check_menus, check_page_markdown, check_page_pictures, check_hostile_pictures, check_add_to_group, check_layout, check_group_placing, check_merge_groups, check_archive_shortcut, check_tab_menu, check_no_page_lost, check_agent, check_review_fixes, check_tab_color, check_subgroups, check_group_ungrouped, check_tidy, check_organise, check_store_build, check_pages, check_updates]
 					for check in checks:
 						await check(b, base)
 						print('ok', getattr(check, '__name__', 'groups_and_memory'), 'memory' if memory else '')
