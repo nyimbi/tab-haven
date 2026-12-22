@@ -257,7 +257,9 @@
         reason: str(r.reason) || 'manual', batchId: str(r.batchId) || 'import'
       })),
       notes: rows(data.notes).map((r) => ({ key: urlKey(r.url), url: r.url, note: str(r.note) })).filter((n) => n.note),
-      snoozed: rows(data.snoozed).filter((r) => num(r.wakeAt) > 0).map((r, i) => ({ ...base(r, i, 'import-s'), wakeAt: r.wakeAt }))
+      snoozed: rows(data.snoozed).filter((r) => num(r.wakeAt) > 0).map((r, i) => ({
+        ...base(r, i, 'import-s'), wakeAt: r.wakeAt, pinned: !!r.pinned, groupTitle: str(r.groupTitle), groupColor: str(r.groupColor)
+      }))
     };
   }
 

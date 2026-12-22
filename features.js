@@ -107,8 +107,9 @@ function archiveTabs(tabIds, reason) {
     const entries = new Map();
     for (const tab of tabs) {
       const key = TH.urlKey(TH.tabUrl(tab));
-      entries.set(key, {
-        tabIds: (entries.get(key) ? entries.get(key).tabIds : []).concat(tab.id),
+      const url = TH.tabUrl(tab);
+      entries.set(url, {
+        tabIds: (entries.get(url) ? entries.get(url).tabIds : []).concat(tab.id),
         entry: TH.makeArchiveEntry(tab, {
           id: newId('a'), batchId, reason, now: Date.now(), groups, record: ages[key], note: notes[key] && notes[key].note
         })
@@ -119,9 +120,9 @@ function archiveTabs(tabIds, reason) {
     const removed = new Set(await removeTabs(tabs.map((t) => t.id)));
     const failed = [];
     const replaced = [];
-    for (const [key, e] of entries) {
+    for (const [url, e] of entries) {
       if (!e.tabIds.some((id) => removed.has(id))) failed.push(e.entry.id);
-      else replaced.push(...existing.filter((x) => x.key === key && x.reason !== 'bookmark').map((x) => x.id));
+      else replaced.push(...existing.filter((x) => x.url === url && x.reason !== 'bookmark').map((x) => x.id));
     }
     await DB.delMany('archive', failed.concat(replaced));
     await mirrorRemove(existing.filter((x) => replaced.includes(x.id)));
@@ -146,7 +147,7 @@ async function openTab(row, active) {
   const windows = await chrome.windows.getAll({ windowTypes: ['normal'] });
   if (windows.length === 0) {
     const win = await chrome.windows.create({ url: row.url });
-    return win.tabs[0];
+    return row.pinned ? chrome.tabs.update(win.tabs[0].id, { pinned: true }) : win.tabs[0];
   }
   const home = windows.some((w) => w.id === row.windowId) ? { windowId: row.windowId } : {};
   return chrome.tabs.create({ ...home, url: row.url, active: !!active, pinned: !!row.pinned });
@@ -207,6 +208,20 @@ async function triage() {
   };
 }
 
+// Stored keys follow the address rule, so they are worked out again after an update.
+function rekey() {
+  return dataQueue(async () => {
+    for (const store of ['notes', 'pages', 'archive', 'snoozed']) {
+      const stale = (await DB.all(store)).filter((r) => r.url && r.key !== TH.urlKey(r.url));
+      if (!stale.length) continue;
+      // Notes and pages are stored under the key itself, so the old row has to go.
+      if (store === 'notes' || store === 'pages') await DB.delMany(store, stale.map((r) => r.key));
+      await DB.putMany(store, stale.map((r) => ({ ...r, key: TH.urlKey(r.url) })));
+    }
+    dirty();
+  });
+}
+
 // ---------- notes ----------
 function setNote(url, note) {
   return dataQueue(async () => {
@@ -228,9 +243,15 @@ function snoozeTabs(tabIds, wakeAt) {
     if (!(wakeAt > Date.now())) return { error: 'Pick a time in the future.' };
     const tabs = await selectedTabs(tabIds);
     const notes = byKey(await DB.all('notes'));
+    const groups = await chrome.tabGroups.query({}).catch(() => []);
     const rows = tabs.map((t) => {
-      const key = TH.urlKey(t.url);
-      return { id: newId('s'), tabId: t.id, key, url: t.url, title: t.title || t.url, wakeAt, note: notes[key] ? notes[key].note : '' };
+      const url = TH.tabUrl(t);
+      const key = TH.urlKey(url);
+      const group = groups.find((g) => g.id === t.groupId);
+      return {
+        id: newId('s'), tabId: t.id, key, url, title: t.title || url, wakeAt, note: notes[key] ? notes[key].note : '',
+        pinned: !!t.pinned, windowId: t.windowId, groupTitle: (group && group.title) || '', groupColor: (group && group.color) || ''
+      };
     });
     await DB.putMany('snoozed', rows);
     const removed = new Set(await removeTabs(rows.map((r) => r.tabId)));
@@ -246,8 +267,9 @@ function wakeSnoozed(filter) {
     const done = [];
     for (const row of due) {
       try {
-        await openTab(row, false);
+        const tab = await openTab(row, false);
         done.push(row.id);
+        await joinGroup(tab, row.groupTitle, row.groupColor).catch(() => {});
       } catch (e) {
         // Retried on the next minute.
       }
@@ -836,7 +858,7 @@ chrome.tabs.onUpdated.addListener((tabId, change) => {
 chrome.tabs.onRemoved.addListener(() => { updateBadges().catch(() => {}); });
 chrome.runtime.onInstalled.addListener(() => {
   chrome.action.setBadgeBackgroundColor({ color: '#A06A2C' });
-  refreshAges().then(dailySnapshot).catch(console.error);
+  rekey().then(refreshAges).then(dailySnapshot).catch(console.error);
 });
 chrome.runtime.onStartup.addListener(() => { refreshAges().catch(console.error); });
 sessionStart().then(ensureAlarms).catch(console.error);

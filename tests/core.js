@@ -22,6 +22,17 @@ const ids = (list) => list.map((t) => t.id).join();
   const D = TH.DAY;
   const now = 1000 * D;
 
+  const same = (a, b) => TH.canonicalizeUrl(a) === TH.canonicalizeUrl(b);
+  ck('mail threads are different pages', !same('https://m.com/#inbox/AAA', 'https://m.com/#inbox/BBB'));
+  ck('hash routes are different pages', !same('https://a.com/#/one', 'https://a.com/#/two') && !same('https://a.com/#!x', 'https://a.com/#!y'));
+  ck('plain anchors are one page', same('https://a.com/d#intro', 'https://a.com/d#usage'));
+  ck('ref can name content', !same('https://a.com/f?ref=main', 'https://a.com/f?ref=dev'));
+  const pair = [{ id: 1, url: 'https://a.com/', incognito: false }, { id: 2, url: 'https://a.com/', incognito: true }];
+  ck('private and normal tabs are not duplicates', TH.computeDuplicateMap(pair).size === 0);
+  const snoozed = TH.parseBackup(JSON.stringify({ app: 'tab-haven', version: 1,
+    snoozed: [{ url: 'https://a.com/', wakeAt: 5, pinned: true, groupTitle: 'Read', groupColor: 'red' }] })).snoozed[0];
+  ck('a backup keeps snoozed pin and group', snoozed.pinned && snoozed.groupTitle === 'Read' && snoozed.groupColor === 'red', JSON.stringify(snoozed));
+
   const q = TH.serialQueue();
   const order = [];
   const a = q(async () => { await null; await null; order.push(1); });

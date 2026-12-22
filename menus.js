@@ -57,7 +57,7 @@ function archiveLink(url) {
   return dataQueue(async () => {
     if (!TH.isArchivable(url)) return false;
     const key = TH.urlKey(url);
-    const old = (await DB.all('archive')).filter((e) => e.key === key && e.reason !== 'bookmark');
+    const old = (await DB.all('archive')).filter((e) => e.url === url && e.reason !== 'bookmark');
     const note = await DB.get('notes', key);
     const entry = {
       id: newId('a'), key, url, title: (old[0] && old[0].title) || url, groupTitle: '', groupColor: '', pinned: false,

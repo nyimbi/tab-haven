@@ -8,7 +8,7 @@
     'utm_id', 'utm_source_platform', 'utm_creative_format', 'utm_marketing_tactic',
     'gclid', 'dclid', 'gbraid', 'wbraid', 'fbclid', 'msclkid', 'twclid',
     'igshid', 'mc_cid', 'mc_eid', 'yclid', '_hsenc', '_hsmi', 'vero_id',
-    'ref', 'ref_src'
+    'ref_src'
   ]);
 
   const AGE_BUCKETS = [
@@ -208,6 +208,10 @@
     return (n / (1024 * 1024 * 1024)).toFixed(2) + ' GB';
   }
 
+  // An app's route lives in the fragment (#/inbox, #!page, Gmail's #inbox/ID): different
+  // routes are different pages. A plain anchor only points within one page.
+  const isRoute = (hash) => hash.startsWith('#!') || hash.includes('/');
+
   function canonicalizeUrl(raw, opts) {
     const o = opts || {};
     const stripHash = o.stripHash !== false;
@@ -217,7 +221,7 @@
 
     // Non-http(s) URLs: keep protocol + path as identity, drop fragment by default.
     if (u.protocol !== 'http:' && u.protocol !== 'https:') {
-      if (stripHash) u.hash = '';
+      if (stripHash && !isRoute(u.hash)) u.hash = '';
       return u.toString();
     }
 
@@ -243,7 +247,7 @@
     sorted.search = '';
     pairs.forEach(([k, v]) => sorted.searchParams.append(k, v));
 
-    if (stripHash) sorted.hash = '';
+    if (stripHash && !isRoute(sorted.hash)) sorted.hash = '';
     return sorted.toString();
   }
 
@@ -410,11 +414,13 @@
       if (!url) continue;
       const domain = getDomain(url);
       if (whitelist.length > 0 && isDomainWhitelisted(domain, whitelist)) continue;
-      const key = canonicalizeUrl(url, {
+      const canon = canonicalizeUrl(url, {
         stripHash: o.stripHash !== false,
         stripTracking: o.stripTracking !== false
       });
-      if (!key) continue;
+      if (!canon) continue;
+      // A private tab is never a copy of a normal one.
+      const key = (tab.incognito ? 'private ' : '') + canon;
       if (!byKey.has(key)) byKey.set(key, []);
       byKey.get(key).push(tab);
     }
