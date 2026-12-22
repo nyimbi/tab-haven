@@ -16,6 +16,7 @@
       <button class="pill" data-nav="search">Search</button>
       <button class="pill" data-nav="archive">Archive</button>
       <button class="pill" data-nav="triage">Triage</button>
+      <button class="pill" data-nav="tidy">Tidy</button>
       <button class="pill" data-nav="snoozed">Snoozed</button>
       <button class="pill" data-nav="snapshots">Snapshots</button>
       <button class="pill" data-nav="bookmarks">Bookmarks</button>
@@ -34,6 +35,7 @@
       <div class="inline-form">
         <button id="grant-history" class="btn btn-small">Include history</button>
         <button id="grant-bookmarks" class="btn btn-small">Include bookmarks</button>
+        <button id="grant-sessions" class="btn btn-small">Include recently closed</button>
         <span class="muted">From the address bar: type <code>th</code>, then a space.</span>
       </div>
       <div id="hits"></div>
@@ -55,15 +57,20 @@
     </section>
 
     <section class="panel" data-view="triage" hidden>
-      <p class="muted">The ten tabs you have left longest. <kbd class="kbd">K</kbd> keep, <kbd class="kbd">A</kbd> archive, <kbd class="kbd">C</kbd> close, <kbd class="kbd">J</kbd> jump to it, <kbd class="kbd">U</kbd> undo.</p>
+      <p class="muted">The tabs you have left longest. <button class="btn btn-small" id="triage-week">Weekly review: deal 20</button> <kbd class="kbd">S</kbd> snooze a week, <kbd class="kbd">K</kbd> keep, <kbd class="kbd">A</kbd> archive, <kbd class="kbd">C</kbd> close, <kbd class="kbd">J</kbd> jump to it, <kbd class="kbd">U</kbd> undo.</p>
       <div id="triage-card" class="triage-card"></div>
       <div class="inline-form">
         <button class="btn" data-triage="keep">Keep (K)</button>
         <button class="btn btn-primary" data-triage="archive">Archive (A)</button>
+        <button class="btn" data-triage="snooze">Snooze (S)</button>
         <button class="btn btn-danger" data-triage="close">Close (C)</button>
         <button class="btn" data-triage="jump">Jump (J)</button>
         <button class="btn btn-ghost" id="triage-undo" disabled>Undo (U)</button>
       </div>
+    </section>
+
+    <section class="panel" data-view="tidy" hidden>
+      <div id="tidy"></div>
     </section>
 
     <section class="panel" data-view="snoozed" hidden>
@@ -177,10 +184,12 @@
 
   <script src="shared.js"></script>
   <script src="core.js"></script>
+  <script src="insights.js"></script>
   <script src="db.js"></script>
   <script src="ui.js"></script>
   <script src="linkcheck.js"></script>
   <script src="bookmarks-ui.js"></script>
+  <script src="library-more.js"></script>
   <script src="library.js"></script>
   <!-- update:start --><script src="update-ui.js"></script><!-- update:end -->
 </body>

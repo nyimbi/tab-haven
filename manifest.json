@@ -56,6 +56,9 @@
       },
       "description": "Open the Tab Haven dashboard"
     },
+    "jump-back": {
+      "description": "Go back to the tab you were just on"
+    },
     "open-library": {
       "description": "Open the Tab Haven library"
     }
@@ -64,7 +67,9 @@
   "optional_permissions": [
     "history",
     "bookmarks",
-    "downloads"
+    "downloads",
+    "sessions",
+    "readingList"
   ],
   "optional_host_permissions": [
     "http://*/*",

@@ -1427,6 +1427,44 @@ async def check_group_ungrouped(b: Browser, base: str) -> None:
 	await ev('async i => chrome.tabs.remove(i)', ids)
 
 
+async def check_tidy(b: Browser, base: str) -> None:
+	ev = b.worker.evaluate
+	await ev('u => chrome.windows.create({url: [u + "story.html?t0", u + "login?t1", u + "story.html?t2"]})', base)
+	await b.home.wait_for_timeout(1000)
+	ids = [t['id'] for t in sorted(await b.tabs(), key=lambda t: t['index']) if '?t' in t['url']]
+	await ev('async i => chrome.tabs.update(i, {active: true})', ids[0])
+	# A tab opened from a page joins its trail.
+	child = await ev('async a => (await chrome.tabs.create({url: a[0] + "story.html?child", openerTabId: a[1], active: false, windowId: (await chrome.tabs.get(a[1])).windowId})).id', [base, ids[0]])
+	await b.home.wait_for_timeout(1000)
+	report = await b.send({'type': 'tidy'})
+	assert any(t['id'] == ids[1] and t['kind'] == 'sign-in page' for t in report['finished']), report['finished']
+	assert any({ids[0], child} <= {t['id'] for t in g['tabs']} for g in report['trails']), report['trails']
+	assert report['near'] == [], report['near']  # pages titled alike but briefly are not copies
+
+	await b.send({'type': 'setConfig', 'patch': {'tabBudgetEnabled': True, 'tabBudget': 1}})
+	excess = (await b.send({'type': 'budget'}))['excess']
+	await b.home.wait_for_timeout(300)
+	assert excess >= 3 and await ev('() => chrome.action.getBadgeText({})') == f'+{excess}', excess
+	await b.send({'type': 'setConfig', 'patch': {'tabBudgetEnabled': False}})
+
+	await ev('async i => { await chrome.tabs.update(i[0], {active: true}); await new Promise(r => setTimeout(r, 300)); await chrome.tabs.update(i[1], {active: true}) }', [ids[2], ids[0]])
+	await b.home.wait_for_timeout(300)
+	await b.send({'type': 'jumpBack'})
+	assert await ev('async i => (await chrome.tabs.get(i)).active', ids[2])
+
+	await ev('async i => chrome.tabs.remove(i)', child)
+	closed = (await b.send({'type': 'search', 'query': 'child'}))['results']
+	assert closed and closed[0]['source'] == 'closed', closed
+	assert (await b.send({'type': 'openResult', 'result': closed[0]}))['ok']
+
+	lib = await b.page('library.html#tidy')
+	await lib.wait_for_selector('#tidy [data-action="archive"]')
+	await lib.close()
+	for t in await b.tabs():
+		if '?t' in t['url'] or '?child' in t['url']:
+			await ev('async i => chrome.tabs.remove(i)', t['id'])
+
+
 async def check_store_build(b: Browser, base: str) -> None:
 	import zipfile
 	out = subprocess.run(['node', 'tools/package.js'], cwd=SRC, check=True, capture_output=True, text=True).stdout.strip()
@@ -1519,7 +1557,7 @@ async def main() -> None:
 					checks = [functools.partial(check_groups_and_memory, memory=memory)]
 					if not memory:
 						checks += [check_archive, check_auto_archive_and_triage, check_notes_snooze_nudge_search,
-							check_text_snapshots_bookmarks_backup, check_mirror_and_organizer, check_links_and_topics, check_group_sorting, check_menus, check_page_markdown, check_page_pictures, check_hostile_pictures, check_add_to_group, check_layout, check_group_placing, check_merge_groups, check_archive_shortcut, check_tab_menu, check_no_page_lost, check_agent, check_review_fixes, check_tab_color, check_subgroups, check_group_ungrouped, check_store_build, check_pages, check_updates]
+							check_text_snapshots_bookmarks_backup, check_mirror_and_organizer, check_links_and_topics, check_group_sorting, check_menus, check_page_markdown, check_page_pictures, check_hostile_pictures, check_add_to_group, check_layout, check_group_placing, check_merge_groups, check_archive_shortcut, check_tab_menu, check_no_page_lost, check_agent, check_review_fixes, check_tab_color, check_subgroups, check_group_ungrouped, check_tidy, check_store_build, check_pages, check_updates]
 					for check in checks:
 						await check(b, base)
 						print('ok', getattr(check, '__name__', 'groups_and_memory'), 'memory' if memory else '')

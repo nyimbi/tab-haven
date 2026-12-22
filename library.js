@@ -49,11 +49,11 @@
   });
 
   async function syncGrants() {
-    for (const [id, name] of [['grant-history', 'history'], ['grant-bookmarks', 'bookmarks'], ['bm-grant', 'bookmarks']]) {
+    for (const [id, name] of [['grant-history', 'history'], ['grant-bookmarks', 'bookmarks'], ['bm-grant', 'bookmarks'], ['grant-sessions', 'sessions']]) {
       $(id).hidden = await chrome.permissions.contains({ permissions: [name] });
     }
   }
-  for (const [id, name] of [['grant-history', 'history'], ['grant-bookmarks', 'bookmarks'], ['bm-grant', 'bookmarks']]) {
+  for (const [id, name] of [['grant-history', 'history'], ['grant-bookmarks', 'bookmarks'], ['bm-grant', 'bookmarks'], ['grant-sessions', 'sessions']]) {
     $(id).addEventListener('click', async () => {
       await chrome.permissions.request({ permissions: [name] });
       await syncGrants();
@@ -128,8 +128,10 @@
   let queue = [];
   const done = [];
   let busy = false;
+  let dealSize = 10;
+  $('triage-week').addEventListener('click', () => { dealSize = 20; loadTriage(); });
   async function loadTriage() {
-    queue = (await send({ type: 'triage' })).tabs || [];
+    queue = (await send({ type: 'triage', limit: dealSize })).tabs || [];
     renderTriage();
   }
   function renderTriage() {
@@ -165,6 +167,10 @@
         if (!r.archived) return void toast('That tab could not be archived.');
         step.batchId = r.batchId;
       }
+      if (action === 'snooze') {
+        const r = await send({ type: 'snoozeTabs', tabIds: [t.id], wakeAt: TH.snoozeTime('nextweek', Date.now()) });
+        if (!r.snoozed) return void toast('That tab could not be snoozed.');
+      }
       done.push(step);
       queue.shift();
       renderTriage();
@@ -179,6 +185,7 @@
       const step = done.pop();
       const t = step.tab;
       if (step.action === 'keep') await send({ type: 'keepTab', tabId: t.id, undo: true });
+      if (step.action === 'snooze') await send({ type: 'wakeSnoozed', ids: (await DB.all('snoozed')).filter((s) => s.url === t.url).map((s) => s.id) });
       if (step.action === 'archive') await send({ type: 'undoBatch', batchId: step.batchId });
       if (step.action === 'close') {
         const made = await chrome.tabs.create({ url: t.url, pinned: t.pinned, active: false });
@@ -186,7 +193,7 @@
         t.windowId = made.windowId;
       }
       // A restored tab has a new ID, so read the queue again and put this one back in front.
-      const fresh = (await send({ type: 'triage' })).tabs || [];
+      const fresh = (await send({ type: 'triage', limit: dealSize })).tabs || [];
       const again = fresh.find((x) => x.url === t.url) || t;
       queue = [again].concat(queue.filter((x) => x.id !== again.id));
       renderTriage();
@@ -202,7 +209,7 @@
     if (view !== 'triage' || e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.target.closest('input, textarea, select')) return;
     const key = e.key.toLowerCase();
     if (key === 'u') return void undoTriage();
-    const action = { k: 'keep', a: 'archive', c: 'close', j: 'jump' }[key];
+    const action = { k: 'keep', a: 'archive', c: 'close', j: 'jump', s: 'snooze' }[key];
     if (action) decide(action);
   });
 
@@ -365,7 +372,8 @@
   });
 
   // ---------- navigation ----------
-  const LOADERS = { search: runSearch, archive: loadArchive, triage: loadTriage, snoozed: loadSnoozed, snapshots: loadSnapshots, bookmarks: () => window.BookmarkUI.load(), settings: loadSettings };
+  const LOADERS = { search: runSearch, archive: loadArchive, triage: loadTriage, snoozed: loadSnoozed, snapshots: loadSnapshots, bookmarks: () => window.BookmarkUI.load(), settings: loadSettings, ...window.LibraryViews };
+  window.LibraryUI = { toast, reload: () => show(view) };
   function show(name) {
     view = Object.hasOwn(LOADERS, name) ? name : 'search';
     document.querySelectorAll('[data-view]').forEach((s) => { s.hidden = s.dataset.view !== view; });

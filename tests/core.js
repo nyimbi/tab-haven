@@ -7,7 +7,7 @@ const path = require('path');
 const ctx = { console, URL, atob };
 ctx.globalThis = ctx;
 vm.createContext(ctx);
-for (const f of ['shared.js', 'core.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), ctx);
+for (const f of ['shared.js', 'core.js', 'insights.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), ctx);
 const TH = ctx.TH;
 
 let pass = 0;
@@ -41,6 +41,22 @@ const ids = (list) => list.map((t) => t.id).join();
   ck('a family is the subgroups in the same window', ids(TH.family(fam, 1)) === '3' && ids(TH.family(fam, 3)) === '' && TH.parentTitle('a/b') === '' && TH.parentTitle(' / x') === '');
   ck('subgroups follow their parent, orphans stay put', ids(TH.familyOrder(fam)) === '1,3,2,4,5', ids(TH.familyOrder(fam)));
   ck('both menus can group the loose tabs', ['tab-ungrouped:site', 'tab-ungrouped:one', 'ungrouped:site', 'ungrouped:one'].every((i) => menuIds.includes(i)));
+  const near = [{ id: 1, url: 'https://a.com/x', title: 'How otters price things - A Blog' }, { id: 2, url: 'https://b.com/y', title: 'How otters price things | Mirror' }, { id: 3, url: 'https://c.com/', title: 'Inbox' }, { id: 4, url: 'https://d.com/', title: 'Inbox' }];
+  ck('near duplicates by title, short titles ignored', JSON.stringify(TH.nearDuplicates(near)) === '[[1,2]]', JSON.stringify(TH.nearDuplicates(near)));
+  const words = Array.from({ length: 200 }, (_, i) => 'w' + i).join(' ');
+  ck('near duplicates by saved text', TH.nearDuplicates([{ id: 1, url: 'https://a.com/1', title: 'a', text: words }, { id: 2, url: 'https://a.com/2', title: 'b', text: words + ' more' }]).length === 1);
+  const fin = (url, title) => TH.finishedKind({ url, title: title || '' });
+  ck('finished tabs are recognised', fin('https://www.google.com/search?q=a') === 'search results' && fin('https://x.zoom.us/j/1') === 'meeting link' && fin('https://x.com/login?n=1') === 'sign-in page' && fin('https://shop.com/o', 'Order confirmed') === 'receipt');
+  ck('ordinary pages are not finished', fin('https://x.com/blog/logins-explained', 'Sign-in design') === '' && fin('chrome://settings') === '');
+  ck('date buckets', TH.dateBucket(now, now) === 'Today' && TH.dateBucket(now - 3 * D, now) === 'This week' && TH.dateBucket(now - 30 * D, now) === 'Older');
+  const many = [1, 2, 3, 4].map((id) => ({ id, windowId: 1, url: 'https://e.com/' + id, lastAccessed: id, active: id === 1, pinned: id === 2 }));
+  ck('budget excess is the stalest, never active or pinned', ids(TH.excessTabs(many, 3)) === '3' && ids(TH.excessTabs(many, 1)) === '3,4' && TH.excessTabs(many, 9).length === 0);
+  const came = { 'https://e.com/3': 'https://e.com/2', 'https://e.com/2': 'https://e.com/1', 'https://e.com/1': 'https://e.com/3' };
+  ck('a trail follows grandchildren and survives a loop', TH.trails(many, came).length === 1 && TH.trails(many, came)[0].tabs.length === 3 && TH.trails(many, {}).length === 0);
+  ck('a rule is suggested after three times', TH.suggestRules({ 'g.com': { Work: 3 }, 'h.com': { Work: 2 } }, []).length === 1 && TH.suggestRules({ 'g.com': { Work: 3 } }, [{ match: 'domain', pattern: 'g.com' }]).length === 0);
+  ck('a shared page escapes titles and drops other schemes', !TH.shareHtml('<t>', [{ url: 'https://a.com/', title: '<img onerror=1>' }, { url: 'javascript:alert(1)', title: 'x' }]).match(/<img|javascript:|<t>/));
+  ck('related words are cleaned', TH.relatedTerms('1. Otter, pricing\n- river otter, a').join('|') === 'otter|pricing|river otter');
+  ck('merged results rank pages found twice', TH.mergeResults([[{ url: 'https://a.com/', score: 1 }], [{ url: 'https://b.com/', score: 1 }, { url: 'https://a.com/', score: 1 }]])[0].url === 'https://a.com/');
   const b64 = (bytes) => Buffer.from(bytes).toString('base64');
   ck('pictures are typed by an allowed list and their first bytes', TH.pictureKind('data:image/PNG;base64,' + b64([137, 80, 78, 71, 13, 10])) === 'png' &&
     TH.pictureKind('data:image/SVG+XML,<svg/>') === 'svg' && TH.pictureKind('data:image/html;base64,' + b64([60, 115])) === '' &&

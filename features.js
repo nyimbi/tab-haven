@@ -200,9 +200,9 @@ async function autoArchive(preview) {
   return archiveTabs(picked.map((t) => t.id), 'auto');
 }
 
-async function triage() {
+async function triage(limit) {
   const ages = await refreshAges();
-  const queue = TH.triageQueue(await chrome.tabs.query({ windowType: 'normal' }), { ages, now: Date.now(), sessionStart: await sessionStart() });
+  const queue = TH.triageQueue(await chrome.tabs.query({ windowType: 'normal' }), { ages, now: Date.now(), sessionStart: await sessionStart(), limit: Math.min(50, limit) });
   const [groups, notes] = await Promise.all([chrome.tabGroups.query({}).catch(() => []), DB.all('notes').then(byKey)]);
   return {
     tabs: queue.map((t) => {
@@ -469,6 +469,13 @@ async function search(query, limit) {
   for (const e of data.archive) items.push({ source: 'archive', url: e.url, title: e.title, id: e.id, at: e.archivedAt, ...extra(e.key), note: e.note });
   for (const s of data.snoozed) items.push({ source: 'snoozed', url: s.url, title: s.title, id: s.id, at: s.wakeAt, note: s.note });
   const first = q.split(/\s+/)[0];
+  if (chrome.sessions && await has(['sessions'])) {
+    for (const s of await chrome.sessions.getRecentlyClosed()) {
+      for (const t of s.tab ? [s.tab] : s.window.tabs) {
+        if (t.url && !t.url.startsWith(own)) items.push({ source: 'closed', url: t.url, title: t.title, id: t.sessionId, at: s.lastModified * 1000 });
+      }
+    }
+  }
   if (chrome.history && await has(['history'])) {
     for (const h of await chrome.history.search({ text: first, startTime: 0, maxResults: 200 })) {
       if (h.url.startsWith(own)) continue;
@@ -487,6 +494,7 @@ async function openResult(result, disposition) {
   if (result.source === 'open' && result.tabId) return focusTab(result.tabId, result.windowId);
   if (result.source === 'archive' && result.id) return restoreArchive((e) => e.id === result.id);
   if (result.source === 'snoozed' && result.id) return wakeSnoozed((s) => s.id === result.id);
+  if (result.source === 'closed' && result.id && chrome.sessions) return chrome.sessions.restore(result.id).then(() => ({ ok: true }));
   if (!TH.isArchivable(result.url)) return { error: 'Cannot open that address.' };
   if (disposition === 'currentTab') await chrome.tabs.update({ url: result.url });
   else await chrome.tabs.create({ url: result.url, active: disposition !== 'newBackgroundTab' });
@@ -912,7 +920,7 @@ const FEATURES = {
   }),
   autoArchivePreview: () => autoArchive(true),
   runAutoArchive: () => autoArchive(false),
-  triage: () => triage(),
+  triage: (m) => triage(m.limit),
   keepTab: (m) => markReviewed(m.tabId, m.undo),
   setNote: (m) => setNote(m.url, m.note),
   snoozeTabs: (m) => snoozeTabs(m.tabIds || [], m.wakeAt),

@@ -56,6 +56,13 @@
   const DEFAULT_CONFIG = {
     colorRules: [],
     colorWash: false,
+    tabBudgetEnabled: false,
+    tabBudget: 30,
+    sleepCollapsedEnabled: false,
+    sleepCollapsedMinutes: 30,
+    autoBackupEnabled: false,
+    syncEnabled: false,
+    offlineCopyEnabled: false,
     autoSleepEnabled: false,
     autoSleepMinutes: 60,
     stripHashForDuplicates: true,

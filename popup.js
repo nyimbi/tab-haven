@@ -212,3 +212,23 @@
   initCurrentTab();
   refresh();
 })();
+
+// Why the tab in front is open, and whether its window is over budget.
+(async () => {
+  const why = document.getElementById('why');
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  const url = tab && (tab.url || tab.pendingUrl);
+  why.hidden = !url || tab.incognito || !window.TH.isArchivable(url);
+  if (!why.hidden) why.value = (await chrome.runtime.sendMessage({ type: 'getNote', url })).note;
+  why.addEventListener('change', () => chrome.runtime.sendMessage({ type: 'setNote', url, note: why.value }));
+  const over = async () => {
+    const { excess } = await chrome.runtime.sendMessage({ type: 'budget' });
+    document.getElementById('over').hidden = !excess;
+    document.getElementById('over-text').textContent = excess + ' tabs over budget.';
+  };
+  document.getElementById('over-archive').addEventListener('click', async () => {
+    await chrome.runtime.sendMessage({ type: 'archiveExcess' });
+    await over();
+  });
+  await over();
+})();

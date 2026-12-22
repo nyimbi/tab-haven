@@ -1,6 +1,6 @@
 'use strict';
 
-importScripts('shared.js', 'core.js', 'db.js', 'agent.js');
+importScripts('shared.js', 'core.js', 'insights.js', 'db.js', 'agent.js');
 
 const TH = self.TH;
 
@@ -486,6 +486,8 @@ chrome.commands.onCommand.addListener(async (command) => {
     }
   } else if (command === 'open-library') {
     await chrome.tabs.create({ url: chrome.runtime.getURL('library.html') });
+  } else if (command === 'jump-back') {
+    await jumpBack();
   } else if (command === 'open-dashboard') {
     chrome.runtime.openOptionsPage();
   }
@@ -537,4 +539,4 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 });
 
 // Loaded last: it uses the declarations above while it is being evaluated.
-importScripts('features.js', 'organizer.js', 'colors.js', 'subgroups.js', 'menus.js');
+importScripts('features.js', 'organizer.js', 'colors.js', 'subgroups.js', 'habits.js', 'menus.js');
