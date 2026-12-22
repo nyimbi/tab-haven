@@ -102,6 +102,7 @@
       title: tab.title || url,
       groupTitle: (group && group.title) || '',
       groupColor: (group && group.color) || '',
+      groupKey: group ? String(group.id) : '',
       pinned: !!tab.pinned,
       windowId: tab.windowId || 0,
       firstSeen: (ctx.record && ctx.record.firstSeen) || 0,
@@ -193,7 +194,7 @@
       const group = groups.find((g) => g.id === t.groupId);
       windows.get(t.windowId).push({
         url: tabUrl(t), title: t.title || tabUrl(t), pinned: !!t.pinned,
-        groupTitle: (group && group.title) || '', groupColor: (group && group.color) || ''
+        groupTitle: (group && group.title) || '', groupColor: (group && group.color) || '', groupKey: group ? String(group.id) : ''
       });
     }
     const list = Array.from(windows.values()).map((w) => ({ tabs: w }));
@@ -252,13 +253,13 @@
     return {
       config: data.config ? sanitizeConfig(data.config) : null,
       archive: rows(data.archive).map((r, i) => ({
-        ...base(r, i, 'import-a'), groupTitle: str(r.groupTitle), groupColor: str(r.groupColor), pinned: !!r.pinned,
+        ...base(r, i, 'import-a'), groupTitle: str(r.groupTitle), groupColor: str(r.groupColor), groupKey: str(r.groupKey), pinned: !!r.pinned,
         firstSeen: num(r.firstSeen), lastUsed: num(r.lastUsed), archivedAt: num(r.archivedAt),
         reason: str(r.reason) || 'manual', batchId: str(r.batchId) || 'import'
       })),
       notes: rows(data.notes).map((r) => ({ key: urlKey(r.url), url: r.url, note: str(r.note) })).filter((n) => n.note),
       snoozed: rows(data.snoozed).filter((r) => num(r.wakeAt) > 0).map((r, i) => ({
-        ...base(r, i, 'import-s'), wakeAt: r.wakeAt, pinned: !!r.pinned, groupTitle: str(r.groupTitle), groupColor: str(r.groupColor)
+        ...base(r, i, 'import-s'), wakeAt: r.wakeAt, pinned: !!r.pinned, groupTitle: str(r.groupTitle), groupColor: str(r.groupColor), groupKey: str(r.groupKey)
       }))
     };
   }
@@ -568,6 +569,35 @@
     return !/^(0|10|127)\.|^169\.254\.|^192\.168\.|^172\.(1[6-9]|2\d|3[01])\.|^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(h);
   }
 
+  // A public page must not be able to aim the extension at this machine or the local network.
+  function mayFetchPicture(url, pageUrl) {
+    const u = TH.parseUrl(url);
+    const page = TH.parseUrl(pageUrl);
+    if (!u || !page || !/^https?:$/.test(u.protocol)) return false;
+    return u.origin === page.origin || isPublicHttpUrl(url) || !isPublicHttpUrl(pageUrl);
+  }
+
+  // The file extension for a data: picture, or '' if it is not one that is safe to write out. The
+  // page chooses the declared type, so the bytes must agree. Drawings are cleaned separately.
+  const PICTURES = { png: '\x89PNG', jpeg: '\xff\xd8\xff', gif: 'GIF8', webp: 'RIFF', avif: '\0\0\0', bmp: 'BM', 'x-icon': '\0\0\x01\0', 'vnd.microsoft.icon': '\0\0\x01\0' };
+  function pictureKind(data) {
+    const m = String(data).match(/^data:image\/([a-z0-9.+-]+)((?:;[^;,]*)*),/i);
+    if (!m) return '';
+    const kind = m[1].toLowerCase();
+    if (kind === 'svg+xml') return 'svg';
+    if (!Object.hasOwn(PICTURES, kind) || !/;base64$/i.test(m[2])) return '';
+    let head = '';
+    try { head = atob(data.slice(m[0].length, m[0].length + 16)); } catch (e) { return ''; }
+    if (!head.startsWith(PICTURES[kind])) return '';
+    return { jpeg: 'jpg', 'x-icon': 'ico', 'vnd.microsoft.icon': 'ico' }[kind] || kind;
+  }
+
+  // Which old snapshots go when a new one arrives: your own and the automatic ones are counted apart.
+  function snapshotsToDrop(rows, keep) {
+    const newest = rows.slice().sort((a, b) => b.at - a.at);
+    return [true, false].flatMap((manual) => newest.filter((r) => (r.reason === 'manual') === manual).slice(keep)).map((r) => r.id);
+  }
+
   function classifyLink(status) {
     if (status === 0) return 'unreachable';
     if (status === 404 || status === 410) return 'dead';
@@ -580,6 +610,6 @@
     effectiveLastUsed, updateAge, autoArchiveCandidates, triageQueue, makeArchiveEntry,
     searchItems, xmlEscape, omniboxSuggestions, snoozeTime, buildSnapshot, snapshotSignature,
     exportMarkdown, exportJson, buildBackup, parseBackup, analyzeBookmarks, flattenBookmarks, listFolders, holdsNothing, otherBookmarks, emptyFolders,
-    duplicateFolders, planFiling, isPublicHttpUrl, classifyLink
+    duplicateFolders, planFiling, isPublicHttpUrl, classifyLink, mayFetchPicture, pictureKind, snapshotsToDrop
   });
 })(typeof globalThis !== 'undefined' ? globalThis : this);

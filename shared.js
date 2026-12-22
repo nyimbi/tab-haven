@@ -208,9 +208,10 @@
     return (n / (1024 * 1024 * 1024)).toFixed(2) + ' GB';
   }
 
-  // An app's route lives in the fragment (#/inbox, #!page, Gmail's #inbox/ID): different
-  // routes are different pages. A plain anchor only points within one page.
-  const isRoute = (hash) => hash.startsWith('#!') || hash.includes('/');
+  // Apps name their views in the fragment (#inbox, #gid=1, #/settings), and nothing tells those
+  // from an anchor. Only what certainly points within a page is ignored: wrongly keeping two
+  // copies is harmless, wrongly closing one is not.
+  const isPointer = (hash) => hash === '' || hash === '#' || hash === '#top' || hash.startsWith('#:~:');
 
   function canonicalizeUrl(raw, opts) {
     const o = opts || {};
@@ -221,7 +222,7 @@
 
     // Non-http(s) URLs: keep protocol + path as identity, drop fragment by default.
     if (u.protocol !== 'http:' && u.protocol !== 'https:') {
-      if (stripHash && !isRoute(u.hash)) u.hash = '';
+      if (stripHash && isPointer(u.hash)) u.hash = '';
       return u.toString();
     }
 
@@ -247,7 +248,7 @@
     sorted.search = '';
     pairs.forEach(([k, v]) => sorted.searchParams.append(k, v));
 
-    if (stripHash && !isRoute(sorted.hash)) sorted.hash = '';
+    if (stripHash && isPointer(sorted.hash)) sorted.hash = '';
     return sorted.toString();
   }
 

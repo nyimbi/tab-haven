@@ -33,15 +33,18 @@ function loadTH(src) {
   // ---------- canonicalizeUrl ----------
   {
     ck('canon strips utm and fbclid',
-      TH.canonicalizeUrl('https://www.Example.com/path?b=2&utm_source=x&a=1&fbclid=abc#frag') ===
+      TH.canonicalizeUrl('https://www.Example.com/path?b=2&utm_source=x&a=1&fbclid=abc#top') ===
       'https://example.com/path?a=1&b=2');
 
     ck('canon keeps non-tracking params',
       TH.canonicalizeUrl('https://example.com/search?q=hello&page=2') ===
       'https://example.com/search?page=2&q=hello');
 
-    ck('canon strips hash by default',
+    ck('canon keeps a fragment that may name a view',
       TH.canonicalizeUrl('https://example.com/page#section') ===
+      'https://example.com/page#section');
+    ck('canon drops a fragment that only points within the page',
+      TH.canonicalizeUrl('https://example.com/page#:~:text=hi') ===
       'https://example.com/page');
 
     ck('canon keeps hash when asked',
@@ -61,7 +64,7 @@ function loadTH(src) {
       TH.canonicalizeUrl('chrome://extensions/') === 'chrome://extensions/');
 
     ck('canon preserves chrome-extension url without hash',
-      TH.canonicalizeUrl('chrome-extension://abcd/index.html#x') ===
+      TH.canonicalizeUrl('chrome-extension://abcd/index.html#top') ===
       'chrome-extension://abcd/index.html');
 
     ck('canon handles invalid url gracefully',

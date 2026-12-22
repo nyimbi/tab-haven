@@ -183,6 +183,12 @@
     let n = Number(el.getAttribute('start')) || 1;
     const items = [];
     for (const li of el.children) {
+      // A list placed straight inside a list belongs under the item before it.
+      if ((li.tagName === 'UL' || li.tagName === 'OL') && !hidden(li)) {
+        const nested = list(li, ctx).trim();
+        if (nested) items.push('  ' + nested.replace(/\n/g, '\n  '));
+        continue;
+      }
       if (li.tagName !== 'LI' || hidden(li)) continue;
       const marker = el.tagName === 'OL' ? (n++) + '. ' : '- ';
       const body = tidy(children(li, ctx)).replace(/\n{2,}/g, '\n');

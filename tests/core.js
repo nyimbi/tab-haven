@@ -4,7 +4,7 @@ const fs = require('fs');
 const vm = require('vm');
 const path = require('path');
 
-const ctx = { console, URL };
+const ctx = { console, URL, atob };
 ctx.globalThis = ctx;
 vm.createContext(ctx);
 for (const f of ['shared.js', 'core.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), ctx);
@@ -25,7 +25,19 @@ const ids = (list) => list.map((t) => t.id).join();
   const same = (a, b) => TH.canonicalizeUrl(a) === TH.canonicalizeUrl(b);
   ck('mail threads are different pages', !same('https://m.com/#inbox/AAA', 'https://m.com/#inbox/BBB'));
   ck('hash routes are different pages', !same('https://a.com/#/one', 'https://a.com/#/two') && !same('https://a.com/#!x', 'https://a.com/#!y'));
-  ck('plain anchors are one page', same('https://a.com/d#intro', 'https://a.com/d#usage'));
+  // An anchor cannot be told from a view's name (#inbox, #gid=1), so only text highlights are ignored.
+  ck('views named by a fragment are different pages', !same('https://m.com/#inbox', 'https://m.com/#sent') && !same('https://s.com/d#gid=0', 'https://s.com/d#gid=1234'));
+  ck('a text highlight or empty fragment is the same page', same('https://a.com/d#:~:text=x', 'https://a.com/d#') && same('https://a.com/d#top', 'https://a.com/d'));
+  ck('pictures on private hosts are not fetched for a public page', !TH.mayFetchPicture('http://127.0.0.1/admin.png', 'https://a.com/') && !TH.mayFetchPicture('http://192.168.1.1/x.png', 'https://a.com/'));
+  ck('public, same-site and local-page pictures are fetched', TH.mayFetchPicture('https://cdn.com/x.png', 'https://a.com/') &&
+    TH.mayFetchPicture('http://10.0.0.1/x.png', 'http://10.0.0.1/page') && TH.mayFetchPicture('http://localhost:2/x.png', 'http://127.0.0.1:1/'));
+  const b64 = (bytes) => Buffer.from(bytes).toString('base64');
+  ck('pictures are typed by an allowed list and their first bytes', TH.pictureKind('data:image/PNG;base64,' + b64([137, 80, 78, 71, 13, 10])) === 'png' &&
+    TH.pictureKind('data:image/SVG+XML,<svg/>') === 'svg' && TH.pictureKind('data:image/html;base64,' + b64([60, 115])) === '' &&
+    TH.pictureKind('data:image/png;base64,' + b64([60, 115, 99, 114])) === '' && TH.pictureKind('data:text/html,x') === '');
+  const old30 = Array.from({ length: 30 }, (_, i) => ({ id: 'a' + i, reason: 'before-close', at: 100 + i }));
+  const kept = TH.snapshotsToDrop([{ id: 'mine', reason: 'manual', at: 1 }, ...old30, { id: 'new', reason: 'before-close', at: 999 }], 30);
+  ck('automatic snapshots never push out your own', kept.join() === 'a0');
   ck('ref can name content', !same('https://a.com/f?ref=main', 'https://a.com/f?ref=dev'));
   const pair = [{ id: 1, url: 'https://a.com/', incognito: false }, { id: 2, url: 'https://a.com/', incognito: true }];
   ck('private and normal tabs are not duplicates', TH.computeDuplicateMap(pair).size === 0);

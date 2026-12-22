@@ -18,6 +18,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import threading
 from pathlib import Path
 
@@ -210,7 +211,7 @@ async def check_archive(b: Browser, base: str) -> None:
 	async with b.home.expect_download() as info:
 		await b.home.click('#export-download')
 	exported = json.loads(Path(await (await info.value).path()).read_text())
-	assert any(r['url'] == base + '?arch2' for r in exported)
+	assert any(r['url'] == base + '?arch2' for r in exported), (restored, [r['url'][-8:] for r in exported], [(t['url'][-8:], t['status']) for t in await b.tabs()])
 	await library.close()
 
 
@@ -1217,12 +1218,89 @@ async def check_agent(b: Browser, base: str) -> None:
 	await page.evaluate("document.body.innerHTML = '<div contenteditable=true aria-label=body>old</div><div onclick=\"1\">plain</div>'")
 	tab = await agent.evaluate('async u => (await chrome.tabs.query({})).find(t => t.url === u).id', base + '?agent')
 	out = await agent.evaluate('''async id => { await chrome.scripting.executeScript({target: {tabId: id}, files: ['agent-content.js']});
-		const to = m => chrome.tabs.sendMessage(id, {channel: 'thuon-agent', ...m});
+		const origin = new URL((await chrome.tabs.get(id)).url).origin;
+		const to = m => chrome.tabs.sendMessage(id, {channel: 'thuon-agent', origin, ...m});
 		const els = (await to({op: 'snapshot'})).snapshot.elements;
 		return [await to({op: 'act', ref: els[0].ref, action: 'fill', value: 'new words'}), await to({op: 'act', ref: els[1].ref, action: 'fill', value: 'x'})] }''', tab)
 	assert out[0]['ok'] and not out[1]['ok'] and 'not a text field' in out[1]['error'], out
 	assert await page.inner_text('[contenteditable]') == 'new words'
 	await agent.close()
+	await page.close()
+
+
+async def check_review_fixes(b: Browser, base: str) -> None:
+	ev = b.worker.evaluate
+	tab = await b.open(base + 'story.html?fixes')
+	page = [p for p in b.ctx.pages if p.url.endswith('story.html?fixes')][0]
+	agent = await b.page('agent.html')
+	await page.set_content('''<input type=password aria-label=pw value=hunter2><input name=cardnumber value="4111 1111 1111 1111">
+		<input name=cvc value=123><input id=other value="4111111111111111"><div contenteditable=true id=box><input type=password value=inner></div>''')
+	out = await agent.evaluate('''async id => { await chrome.scripting.executeScript({target: {tabId: id}, files: ['agent-content.js']});
+		const to = m => chrome.tabs.sendMessage(id, {channel: 'thuon-agent', ...m});
+		const origin = new URL((await chrome.tabs.get(id)).url).origin;
+		const els = (await to({op: 'snapshot', origin})).snapshot.elements;
+		const read = [];
+		for (const e of els) read.push(await to({op: 'act', ref: e.ref, action: 'read', origin}));
+		return {els, read, moved: await to({op: 'snapshot', origin: 'https://elsewhere.example'})} }''', tab)
+	leaked = json.dumps([out['els'], out['read']])
+	assert not any(x in leaked for x in ('hunter2', '4111', '"123"', 'inner')), leaked
+	assert not out['moved']['ok'], out['moved']
+	await agent.close()
+
+	# Untitled groups come back together.
+	ids = [await b.open(f'{base}story.html?u{n}') for n in (1, 2)]
+	await ev('async i => { const g = await chrome.tabs.group({tabIds: i}); await chrome.tabGroups.update(g, {color: "red"}) }', ids)
+	done = await b.send({'type': 'archiveTabs', 'tabIds': ids})
+	await b.send({'type': 'undoBatch', 'batchId': done['batchId']})
+	await b.home.wait_for_timeout(700)
+	back = [t for t in await b.tabs() if '?u' in t['url']]
+	assert len(back) == 2 and back[0]['groupId'] == back[1]['groupId'] != -1, back
+
+	# Hand-made groups survive Group by website.
+	mine = [await b.open(f'{base}story.html?mine{n}') for n in (1, 2)]
+	group = await ev('async i => { const g = await chrome.tabs.group({tabIds: i}); await chrome.tabGroups.update(g, {title: "Mine"}); return g }', mine)
+	await b.send({'type': 'groupTabs', 'mode': 'domain'})
+	assert all(t['groupId'] == group for t in await b.tabs() if '?mine' in t['url'])
+
+	# Nested lists are not dropped.
+	await page.set_content('<ul><li>outer</li><ul><li>nested</li></ul></ul>')
+	md = (await b.send({'type': 'pageMarkdown', 'tabId': tab}))['markdown']
+	assert '- outer\n  - nested' in md, md
+
+	# Many tabs opened together all get a first-seen time, and duplicate badges keep up.
+	before = time.time()
+	await b.home.evaluate('async u => Promise.all(Array.from({length: 120}, (_, i) => chrome.tabs.create({url: u + (i % 60), active: false})))', base + 'story.html?burst')
+	await b.home.wait_for_function('async () => (await chrome.tabs.query({status: "loading"})).length === 0')
+	await ev('() => updateBadges()')
+	await ev('() => seenQueue(() => 0)')
+	assert time.time() - before < 25, f'{time.time() - before:.0f}s'
+	state = await b.send({'type': 'getState'})
+	burst = [t for t in state['tabs'] if '?burst' in t['url']]
+	assert len(burst) == 120 and all(str(t['id']) in state['firstSeen'] for t in burst)
+	stored = await ev('async () => Object.keys(await readFirstSeen()).length')
+	assert stored >= 120, stored
+	await ev('async i => chrome.tabs.remove(i)', [t['id'] for t in burst])
+
+	# A side panel note half typed survives looking at another tab.
+	panel = await b.page('sidepanel.html')
+	await ev('async i => chrome.tabs.update(i, {active: true})', tab)
+	await panel.wait_for_function('() => document.querySelector("#cur-title").textContent.length > 0')
+	await panel.wait_for_timeout(600)
+	await panel.fill('#cur-note', 'half typed')
+	await ev('async i => chrome.tabs.update(i, {active: true})', mine[0])
+	await panel.wait_for_timeout(900)
+	await ev('async i => chrome.tabs.update(i, {active: true})', tab)
+	await panel.wait_for_timeout(900)
+	assert await panel.input_value('#cur-note') == 'half typed'
+	await panel.close()
+
+	# Importing an old backup keeps newer notes, and overdue snoozed tabs are filed, not opened.
+	await b.send({'type': 'setNote', 'url': base + 'story.html?n', 'note': 'newer'})
+	old = json.dumps({'app': 'tab-haven', 'version': 1, 'notes': [{'url': base + 'story.html?n', 'note': 'older'}],
+		'snoozed': [{'id': 'due', 'url': base + 'story.html?due', 'wakeAt': 1000}]})
+	await b.send({'type': 'importData', 'text': old})
+	assert [n['note'] for n in await b.db('notes') if n['url'].endswith('?n')] == ['newer']
+	assert any(e['url'].endswith('?due') for e in await b.db('archive')) and not any(e['url'].endswith('?due') for e in await b.db('snoozed'))
 	await page.close()
 
 
@@ -1318,7 +1396,7 @@ async def main() -> None:
 					checks = [functools.partial(check_groups_and_memory, memory=memory)]
 					if not memory:
 						checks += [check_archive, check_auto_archive_and_triage, check_notes_snooze_nudge_search,
-							check_text_snapshots_bookmarks_backup, check_mirror_and_organizer, check_links_and_topics, check_group_sorting, check_menus, check_page_markdown, check_page_pictures, check_hostile_pictures, check_add_to_group, check_layout, check_group_placing, check_merge_groups, check_archive_shortcut, check_tab_menu, check_no_page_lost, check_agent, check_store_build, check_pages, check_updates]
+							check_text_snapshots_bookmarks_backup, check_mirror_and_organizer, check_links_and_topics, check_group_sorting, check_menus, check_page_markdown, check_page_pictures, check_hostile_pictures, check_add_to_group, check_layout, check_group_placing, check_merge_groups, check_archive_shortcut, check_tab_menu, check_no_page_lost, check_agent, check_review_fixes, check_store_build, check_pages, check_updates]
 					for check in checks:
 						await check(b, base)
 						print('ok', getattr(check, '__name__', 'groups_and_memory'), 'memory' if memory else '')

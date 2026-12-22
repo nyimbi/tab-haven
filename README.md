@@ -104,7 +104,7 @@ Or **snooze** it. The tab vanishes and returns in 3 hours, tomorrow, on Monday o
 
 ### Snapshots: the safety net
 
-Once a day, and before it closes five or more tabs at a go, Tab Haven takes a picture of your open windows. It keeps the last 30. **Reopen** brings one back in new windows without touching what you have open now.
+Once a day, and before it closes five or more tabs at a go, Tab Haven takes a picture of your open windows. It keeps the last 30 automatic ones and, counted separately, the last 30 you took yourself. **Reopen** brings one back in new windows without touching what you have open now.
 
 ## Chapter 3: Where on earth is that page?
 
@@ -134,7 +134,7 @@ Three groups called more or less "work"? Tick the group headings (or any tab in 
 
 ### Group by
 
-Under **Tools > Group tabs automatically**, one button brings instant order: group the selected tabs (or the lot) by website, type, age or the start of the title. Be aware that it will happily rearrange groups you made by hand.
+Under **Tools > Group tabs automatically**, one button brings instant order: group the selected tabs (or the lot) by website, type, age or the start of the title. Groups you already made are left as they are unless you select their tabs.
 
 ### Group rules: teach it once
 
@@ -181,7 +181,7 @@ On the tab strip, Chrome tucks these under a Tab Haven entry. Older versions of 
 
 ## Chapter 5: Attack of the clones
 
-Tab Haven knows that two addresses can be the same page in a false moustache. It ignores tracking junk (`utm_*`, `fbclid`, `gclid` and friends), `www.`, the order of the parameters and a plain `#anchor`. A fragment that is really an app's route (`#/settings`, `#inbox/…`) counts, so two mail threads are two pages. So does `?ref=`, which some sites use to pick what you see.
+Tab Haven knows that two addresses can be the same page in a false moustache. It ignores tracking junk (`utm_*`, `fbclid`, `gclid` and friends), `www.`, the order of the parameters and text highlights (`#:~:`). Any other fragment counts, because apps use it to name what you are looking at (`#inbox`, `#/settings`, a sheet's `#gid=`). Two copies of one article at different headings are therefore kept: better a spare tab than a closed one. So does `?ref=`, which some sites use to pick what you see.
 
 When you close duplicates you choose the survivor: the most recent, the oldest, or the pinned or active one. Active and pinned tabs are never closed. Select some tabs first and only those are judged.
 
@@ -193,13 +193,13 @@ A private tab is never counted as a copy of a normal one.
 
 If you run Thuon on your machine, it can read and act on the tab in front, on sites you have approved. Click **Agent** in the popup to open the control page: allow or revoke the site you were just on, pause everything, and read the log of what was asked.
 
-The rules are strict on purpose. Only pages served from Thuon's address (`127.0.0.1:5111` or `localhost:5111`, which you can change) may ask. They can look, act, list your approved sites and hit pause. Allowing a site, reading the log or lifting the pause can only be done by you, on Tab Haven's own page. Passwords, one-time codes and card fields are never read or typed.
+The rules are strict on purpose. Only pages served from Thuon's address (`127.0.0.1:5111` or `localhost:5111`; you can change the port, but only addresses on your own machine are accepted) may ask. They can look, act, list your approved sites and hit pause. Allowing a site, reading the log or lifting the pause can only be done by you, on Tab Haven's own page. Fields that look like passwords, one-time codes, PINs or card details are never read or typed. That is judged from the field's type, name and label, plus anything that passes the card number check, so a site that disguises a secret field can still fool it: allow only sites you would let Thuon see.
 
 ## Chapter 6: Taking it with you
 
 **Export links**, under **Tools**, hands you the addresses of all your tabs, the selected ones, the ones currently shown or a single group. Take them as a plain list, Markdown or JSON, copied to the clipboard or saved to a file. The side panel can copy or save any group, and the Library can export the archive.
 
-For the whole household, **Library > Settings > Backup** saves your settings, archive, notes and snoozed tabs to one file and reads it back. Importing a file never switches on page text search, auto-archive or memory measurement behind your back.
+For the whole household, **Library > Settings > Backup** saves your settings, archive, notes and snoozed tabs to one file and reads it back. Importing keeps any note you already have for a page, moves snoozed tabs whose time has passed into the archive instead of opening them, and never switches on page text search, auto-archive or memory measurement behind your back.
 
 ### Saving a whole page
 
@@ -207,7 +207,7 @@ Links rot. If you want the words and pictures themselves, save the page as a Mar
 
 You get the title, address and date, then the article or main part of the page: headings, lists, links, tables, quotes, code, pictures and diagrams. It reads the page as it is on screen, so hidden bits, buttons and scripts stay behind. Busy or unusual layouts may need a little tidying.
 
-Pictures land in a folder beside the file, in Downloads: `Otters.md` comes with `Otters-images/`. Keep the two together. The first save asks for two permissions, downloads (to make the folder) and website access (to read pictures hosted elsewhere). Say no and the page still saves, with the pictures it can read tucked inside the file and the rest left as links. Diagrams inside frames, background pictures and video aren't captured. Sleeping tabs need waking first, and Chrome's own pages and PDFs shown in its viewer aren't readable.
+Pictures land in a folder beside the file, in Downloads: `Otters.md` comes with `Otters-images/`. Keep the two together. The first save asks for two permissions, downloads (to make the folder) and website access (to read pictures hosted elsewhere). Pictures from other sites are fetched without your cookies, and a public page cannot make Tab Haven fetch from your own machine or home network by naming it, so a few pictures behind a login may be left out. Say no and the page still saves, with the pictures it can read tucked inside the file and the rest left as links. Diagrams inside frames, background pictures and video aren't captured. Sleeping tabs need waking first, and Chrome's own pages and PDFs shown in its viewer aren't readable.
 
 ## Chapter 7: The bookmark excavation
 

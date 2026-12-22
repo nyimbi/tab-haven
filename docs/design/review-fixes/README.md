@@ -45,3 +45,20 @@ Rollback: one commit per tranche. The rekey is safe to repeat.
 
 1. First round: `permissions.request` must run before any await, so the Agent page computes the target origin on refresh, not on click.
 2. Second round: `parseBackup` must keep the new snooze fields, or a backup drops them.
+
+## Second review: twenty further findings
+
+A review of the whole extension after picture saving landed. All twenty are fixed.
+
+| Area | Change |
+|---|---|
+| Agent control | `read` refuses secret fields and their containers; card, PIN and similar fields are recognised by name, label, placeholder and the card check digit; the page compares its origin before acting; `status` shows web pages no title unless the site is allowed, and ignores their `tabId`; strangers are not logged; log writes are queued; only loopback origins can be trusted |
+| Saved pictures | Type from an allowed list, confirmed by first bytes; every SVG cleaned whatever its case; fetched without cookies; public pages cannot name private hosts |
+| Address identity | Only empty, `#top` and text-highlight fragments are ignored; `rekey` merges colliding notes in one transaction |
+| Data safety | Side panel keeps drafts; manual snapshots have their own quota; import keeps existing notes and files overdue snoozes; snoozed tabs never wake into a private window |
+| Groups | Unnamed groups are restored; "Group by website" leaves existing groups alone |
+| Robustness | Badge updates are one pass per burst; first-seen writes are queued; nested lists survive Markdown; loading tabs appear in lists and exports |
+
+Known limits: a public page can still point a picture at a public address that redirects to a private one (the request carries no cookies and a private response is discarded), and a host name that resolves to a private address is not detected.
+
+Verification: new cases in `tests/core.js`, `tests/agent.js` and `check_review_fixes` in `tests/e2e.py`. The browser check was run against the previous commit and failed there.

@@ -6,6 +6,8 @@
   const $ = (id) => document.getElementById(id);
   let current = null;
   let noteDirty = false;
+  // Half-typed notes, by address, while another tab is looked at.
+  const drafts = new Map();
   let hits = [];
   let tabs = [];
   const opened = new Set();
@@ -19,12 +21,14 @@
     tabs = state.tabs;
     const tab = tabs.find((t) => t.windowId === win.id && t.active);
     const changed = !current || !tab || current.id !== tab.id || current.url !== tab.url;
+    if (changed && current && noteDirty) drafts.set(current.url, $('cur-note').value);
     current = tab || null;
     $('current').hidden = !current;
     if (current) {
       $('cur-title').textContent = current.title || current.url;
       if (changed) {
-        noteDirty = false;
+        noteDirty = drafts.has(current.url);
+        if (noteDirty) $('cur-note').value = drafts.get(current.url);
         $('cur-status').textContent = '';
       }
       if (!noteDirty) $('cur-note').value = state.notes[current.id] || '';
@@ -111,6 +115,7 @@
     if (!current) return;
     const r = await send({ type: 'setNote', url: current.url, note: $('cur-note').value });
     noteDirty = !!r.error;
+    if (!r.error) drafts.delete(current.url);
     $('cur-status').textContent = r.error || 'Saved.';
   });
   $('cur-archive').addEventListener('click', async () => {

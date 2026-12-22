@@ -132,28 +132,32 @@ function archiveTabs(tabIds, reason) {
   });
 }
 
-async function joinGroup(tab, title, color) {
-  if (!title || tab.pinned) return;
+// `made` maps a saved unnamed group to the one rebuilt for it, for the length of one restore.
+async function joinGroup(tab, row, made) {
+  const { groupTitle: title, groupColor: color, groupKey: key } = row;
+  if (tab.pinned || (!title && !color)) return;
   const groups = await chrome.tabGroups.query({ windowId: tab.windowId });
-  const found = groups.find((g) => g.title === title);
+  const slot = tab.windowId + ' ' + (key || color);
+  const found = title ? groups.find((g) => g.title === title && (!color || g.color === color)) : groups.find((g) => g.id === made.get(slot));
   if (found) await chrome.tabs.group({ tabIds: [tab.id], groupId: found.id });
   else {
-    const groupId = await createGroup(tab.windowId, [tab.id], title);
+    const groupId = await createGroup(tab.windowId, [tab.id], title || '');
     if (color) await chrome.tabGroups.update(groupId, { color });
+    made.set(slot, groupId);
   }
 }
 
 async function openTab(row, active) {
-  const windows = await chrome.windows.getAll({ windowTypes: ['normal'] });
+  const windows = (await chrome.windows.getAll({ windowTypes: ['normal'] })).filter((w) => !w.incognito);
   if (windows.length === 0) {
     const win = await chrome.windows.create({ url: row.url });
     return row.pinned ? chrome.tabs.update(win.tabs[0].id, { pinned: true }) : win.tabs[0];
   }
-  const home = windows.some((w) => w.id === row.windowId) ? { windowId: row.windowId } : {};
+  const home = { windowId: (windows.find((w) => w.id === row.windowId) || windows.find((w) => w.focused) || windows[0]).id };
   return chrome.tabs.create({ ...home, url: row.url, active: !!active, pinned: !!row.pinned });
 }
 
-async function restoreEntry(entry, active) {
+async function restoreEntry(entry, active, made) {
   if (entry.reason === 'bookmark' && entry.parentId && chrome.bookmarks) {
     const bookmark = { title: entry.title, url: entry.url };
     await chrome.bookmarks.create({ ...bookmark, parentId: entry.parentId })
@@ -161,16 +165,17 @@ async function restoreEntry(entry, active) {
     return;
   }
   const tab = await openTab(entry, active);
-  await joinGroup(tab, entry.groupTitle, entry.groupColor).catch(() => {});
+  await joinGroup(tab, entry, made).catch(() => {});
 }
 
 function restoreArchive(filter) {
   return dataQueue(async () => {
     const entries = (await DB.all('archive')).filter(filter);
     const done = [];
+    const made = new Map();
     for (const entry of entries) {
       try {
-        await restoreEntry(entry, entries.length === 1);
+        await restoreEntry(entry, entries.length === 1, made);
         done.push(entry.id);
       } catch (e) {
         // Keep the entry if Chrome refuses to reopen it.
@@ -215,8 +220,17 @@ function rekey() {
       const stale = (await DB.all(store)).filter((r) => r.url && r.key !== TH.urlKey(r.url));
       if (!stale.length) continue;
       // Notes and pages are stored under the key itself, so the old row has to go.
-      if (store === 'notes' || store === 'pages') await DB.delMany(store, stale.map((r) => r.key));
-      await DB.putMany(store, stale.map((r) => ({ ...r, key: TH.urlKey(r.url) })));
+      const keyed = store === 'notes' || store === 'pages';
+      const moved = new Map();
+      for (const r of stale) {
+        const next = { ...r, key: TH.urlKey(r.url) };
+        const id = keyed ? next.key : next.id;
+        const other = moved.get(id) || (keyed && await DB.get(store, id));
+        // Two notes landing on one address are both kept.
+        if (store === 'notes' && other && other.note !== next.note) next.note = other.note + '\n' + next.note;
+        moved.set(id, next);
+      }
+      await DB.replace(store, keyed ? stale.map((r) => r.key) : [], Array.from(moved.values()));
     }
     dirty();
   });
@@ -250,7 +264,7 @@ function snoozeTabs(tabIds, wakeAt) {
       const group = groups.find((g) => g.id === t.groupId);
       return {
         id: newId('s'), tabId: t.id, key, url, title: t.title || url, wakeAt, note: notes[key] ? notes[key].note : '',
-        pinned: !!t.pinned, windowId: t.windowId, groupTitle: (group && group.title) || '', groupColor: (group && group.color) || ''
+        pinned: !!t.pinned, windowId: t.windowId, groupTitle: (group && group.title) || '', groupColor: (group && group.color) || '', groupKey: group ? String(group.id) : ''
       };
     });
     await DB.putMany('snoozed', rows);
@@ -263,13 +277,14 @@ function snoozeTabs(tabIds, wakeAt) {
 
 function wakeSnoozed(filter) {
   return dataQueue(async () => {
+    const made = new Map();
     const due = (await DB.all('snoozed')).filter(filter);
     const done = [];
     for (const row of due) {
       try {
         const tab = await openTab(row, false);
         done.push(row.id);
-        await joinGroup(tab, row.groupTitle, row.groupColor).catch(() => {});
+        await joinGroup(tab, row, made).catch(() => {});
       } catch (e) {
         // Retried on the next minute.
       }
@@ -291,7 +306,7 @@ function takeSnapshot(reason) {
     rows.sort((a, b) => b.at - a.at);
     if (reason === 'daily' && rows[0] && TH.snapshotSignature(rows[0]) === TH.snapshotSignature(snap)) return { saved: false };
     await DB.put('snapshots', snap);
-    await DB.delMany('snapshots', rows.slice(SNAPSHOT_KEEP - 1).map((r) => r.id));
+    await DB.delMany('snapshots', TH.snapshotsToDrop(rows.concat(snap), SNAPSHOT_KEEP));
     return { saved: true, id: snap.id };
   });
 }
@@ -306,6 +321,7 @@ async function restoreSnapshot(id) {
   const snap = await DB.get('snapshots', id);
   if (!snap) return { error: 'Snapshot not found.' };
   let opened = 0;
+  const made = new Map();
   for (const saved of snap.windows) {
     let windowId = null;
     for (const row of saved.tabs) {
@@ -320,7 +336,7 @@ async function restoreSnapshot(id) {
           tab = await chrome.tabs.create({ windowId, url: row.url, active: false, pinned: row.pinned });
         }
         opened += 1;
-        await joinGroup({ ...tab, windowId }, row.groupTitle, row.groupColor);
+        await joinGroup({ ...tab, windowId }, row, made);
       } catch (e) {
         // One refused URL should not stop the rest.
       }
@@ -330,32 +346,49 @@ async function restoreSnapshot(id) {
 }
 
 // ---------- "already open" nudge ----------
+// What makes a tab a copy of another, or '' for a tab that is never counted.
+function duplicateKey(tab, cfg) {
+  const url = TH.tabUrl(tab);
+  if (!cfg.nudgeEnabled || !TH.isArchivable(url) || TH.isDomainWhitelisted(TH.getDomain(url), cfg.dupeWhitelist)) return '';
+  const opts = { stripHash: cfg.stripHashForDuplicates, stripTracking: cfg.stripTrackingForDuplicates };
+  return (tab.incognito ? 'private ' : '') + TH.canonicalizeUrl(url, opts);
+}
+
 async function duplicateOf(tab) {
   const cfg = await readConfig();
-  const url = TH.tabUrl(tab);
-  if (!cfg.nudgeEnabled || !TH.isArchivable(url) || TH.isDomainWhitelisted(TH.getDomain(url), cfg.dupeWhitelist)) return null;
-  const opts = { stripHash: cfg.stripHashForDuplicates, stripTracking: cfg.stripTrackingForDuplicates };
-  const key = TH.canonicalizeUrl(url, opts);
-  const tabs = await chrome.tabs.query({});
-  return tabs.find((t) => t.id !== tab.id && t.incognito === tab.incognito && TH.canonicalizeUrl(TH.tabUrl(t), opts) === key) || null;
+  const key = duplicateKey(tab, cfg);
+  if (!key) return null;
+  return (await chrome.tabs.query({})).find((t) => t.id !== tab.id && duplicateKey(t, cfg) === key) || null;
 }
 
 const badgeQueue = TH.serialQueue();
+const badgePending = new Set();
+let badgePass = null;
+
+// Changes that arrive while a pass is waiting join it, and each pass reads the tabs once.
 function updateBadges(changedTabId) {
-  return badgeQueue(async () => {
-    const data = await chrome.storage.session.get('thBadged');
+  if (changedTabId != null) badgePending.add(changedTabId);
+  if (badgePass) return badgePass;
+  badgePass = badgeQueue(async () => {
+    badgePass = null;
+    const [data, cfg, tabs] = await Promise.all([chrome.storage.session.get('thBadged'), readConfig(), chrome.tabs.query({})]);
     const badged = new Set(data.thBadged || []);
-    const check = new Set(badged);
-    if (changedTabId != null) check.add(changedTabId);
+    const check = new Set([...badged, ...badgePending]);
+    badgePending.clear();
+    const byId = new Map(tabs.map((t) => [t.id, t]));
+    // Nothing to compare when nudges are off.
+    const keys = new Map(cfg.nudgeEnabled ? tabs.map((t) => [t.id, duplicateKey(t, cfg)]) : []);
+    const counts = new Map();
+    for (const key of keys.values()) if (key) counts.set(key, (counts.get(key) || 0) + 1);
     for (const id of check) {
-      const tab = await chrome.tabs.get(id).catch(() => null);
-      const other = tab && await duplicateOf(tab);
-      if (tab) await chrome.action.setBadgeText({ tabId: id, text: other ? 'dup' : '' });
-      if (other) badged.add(id);
+      const dup = byId.has(id) && counts.get(keys.get(id)) > 1;
+      if (byId.has(id)) await chrome.action.setBadgeText({ tabId: id, text: dup ? 'dup' : '' }).catch(() => {});
+      if (dup) badged.add(id);
       else badged.delete(id);
     }
     await chrome.storage.session.set({ thBadged: Array.from(badged) });
   });
+  return badgePass;
 }
 
 async function nudgeFor(tabId) {
@@ -527,8 +560,13 @@ async function importData(text) {
     // Remember which entries already have a bookmark copy on this machine.
     const mirrored = new Map((await DB.all('archive')).map((e) => [e.id, e.mirrorId]));
     await DB.putMany('archive', data.archive.map((e) => (mirrored.get(e.id) ? { ...e, mirrorId: mirrored.get(e.id) } : e)));
-    await DB.putMany('notes', data.notes);
-    await DB.putMany('snoozed', data.snoozed);
+    // A note already here may be newer than the file's, and nothing says which; keep it.
+    const noted = new Set((await DB.all('notes')).map((n) => n.key));
+    await DB.putMany('notes', data.notes.filter((n) => !noted.has(n.key)));
+    // Overdue snoozed tabs would all open at once, or reopen ones already woken: file them instead.
+    const due = data.snoozed.filter((s) => s.wakeAt <= Date.now());
+    await DB.putMany('snoozed', data.snoozed.filter((s) => s.wakeAt > Date.now()));
+    await DB.putMany('archive', due.map(({ wakeAt, ...s }) => ({ ...s, archivedAt: Date.now(), reason: 'manual', batchId: 'import' })));
     dirty();
   });
   return { archive: data.archive.length, notes: data.notes.length, snoozed: data.snoozed.length };
@@ -615,11 +653,11 @@ async function pageMarkdown(tabId) {
 }
 
 // The page could not read these (mostly pictures from other sites); the worker can, given website access.
-async function fetchPicture(url, limit) {
-  if (!/^https?:/.test(url)) return '';
+async function fetchPicture(url, limit, pageUrl) {
+  if (!TH.mayFetchPicture(url, pageUrl)) return '';
   try {
-    const response = await fetch(url, { credentials: 'include', signal: AbortSignal.timeout(15000) });
-    const blob = response.ok && await response.blob();
+    const response = await fetch(url, { credentials: 'omit', signal: AbortSignal.timeout(15000) });
+    const blob = response.ok && TH.mayFetchPicture(response.url, pageUrl) && await response.blob();
     if (!blob || !blob.type.startsWith('image/') || blob.size > limit) return '';
     return await new Promise((done, fail) => {
       const reader = new FileReader();
@@ -635,10 +673,9 @@ async function fetchPicture(url, limit) {
 // Writes one picture beside the document and returns the path to it from there, or '' if it could
 // not. Named by content, so saving a page again never changes what an older copy shows.
 async function filePicture(data, folder) {
-  if (!chrome.downloads || !data) return '';
+  const ext = TH.pictureKind(data);
+  if (!chrome.downloads || !ext) return '';
   try {
-    const kind = data.slice('data:image/'.length, data.search(/[;,]/));
-    const ext = { jpeg: 'jpg', 'svg+xml': 'svg', 'x-icon': 'ico', 'vnd.microsoft.icon': 'ico' }[kind] || kind.replace(/[^a-z0-9]/gi, '');
     const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(data));
     const name = folder + '/' + Array.from(new Uint8Array(digest, 0, 8), (b) => b.toString(16).padStart(2, '0')).join('') + '.' + ext;
     await chrome.downloads.download({ url: data, filename: name, conflictAction: 'overwrite', saveAs: false });
@@ -653,7 +690,7 @@ async function withPictures({ images, extra, limit, budget, total, ...page }, ta
   const missing = images.filter((i) => !i.data);
   const fetched = [];
   for (let n = 0; n < missing.length; n += 6) {
-    fetched.push(...await Promise.all(missing.slice(n, n + 6).map((i) => fetchPicture(i.url, limit))));
+    fetched.push(...await Promise.all(missing.slice(n, n + 6).map((i) => fetchPicture(i.url, limit, page.url))));
   }
   missing.forEach((item, n) => {
     if (total + fetched[n].length > budget) return;
@@ -661,7 +698,8 @@ async function withPictures({ images, extra, limit, budget, total, ...page }, ta
     item.data = fetched[n];
   });
   // Drawings are cleaned in the page, which has a parser; one that cannot be cleaned stays a link.
-  const drawings = images.filter((i) => i.data.startsWith('data:image/svg'));
+  for (const i of images) if (!TH.pictureKind(i.data)) i.data = '';
+  const drawings = images.filter((i) => TH.pictureKind(i.data) === 'svg');
   if (drawings.length) {
     const [frame] = await chrome.scripting.executeScript({
       target: { tabId }, func: (list) => globalThis.thCleanDrawings(list), args: [drawings.map((i) => i.data)]
@@ -671,7 +709,7 @@ async function withPictures({ images, extra, limit, budget, total, ...page }, ta
   const folder = page.filename.replace(/\.md$/, '') + '-images';
   // One at a time: each is a download.
   const places = [];
-  for (const i of images) places.push((await filePicture(i.data, folder)) || i.data || i.url);
+  for (const i of images) places.push((await filePicture(i.data, folder)) || i.data || i.url || '#not-saved');
   if (extra) page.markdown += '\n*' + extra + ' more pictures were not saved.*\n';
   const definitions = images.map((i, n) => '[' + i.label + ']: ' + places[n]).join('\n');
   return definitions ? { ...page, markdown: page.markdown + '\n' + definitions + '\n' } : page;

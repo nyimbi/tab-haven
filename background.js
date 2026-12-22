@@ -26,27 +26,33 @@ async function writeFirstSeen(map) {
   await chrome.storage.local.set({ [FIRST_SEEN_KEY]: map });
 }
 
-async function markFirstSeen(tabId, ts) {
-  if (tabId == null) return;
-  const map = await readFirstSeen();
-  const key = String(tabId);
-  if (!map[key]) {
-    map[key] = ts || Date.now();
+// One read-modify-write at a time: many tabs open at once.
+const seenQueue = TH.serialQueue();
+
+// Changes waiting to be written: a time to record, or 0 to forget. Changes that arrive together
+// are written together, because tabs open and close hundreds at a time.
+const unseen = new Map();
+
+function saveFirstSeen(tabId, at) {
+  if (tabId != null) unseen.set(String(tabId), at);
+  return seenQueue(async () => {
+    if (unseen.size === 0) return;
+    const changes = Array.from(unseen);
+    unseen.clear();
+    const map = await readFirstSeen();
+    for (const [key, time] of changes) {
+      if (!time) delete map[key];
+      else if (!map[key]) map[key] = time;
+    }
     await writeFirstSeen(map);
-  }
+  });
 }
 
-async function removeFirstSeen(tabId) {
-  if (tabId == null) return;
-  const map = await readFirstSeen();
-  const key = String(tabId);
-  if (map[key]) {
-    delete map[key];
-    await writeFirstSeen(map);
-  }
-}
+const markFirstSeen = (tabId, ts) => saveFirstSeen(tabId, ts || Date.now());
+const removeFirstSeen = (tabId) => saveFirstSeen(tabId, 0);
 
-async function ensureFirstSeenForAllTabs() {
+function ensureFirstSeenForAllTabs() {
+  return seenQueue(async () => {
   const tabs = await chrome.tabs.query({});
   const map = await readFirstSeen();
   let changed = false;
@@ -68,6 +74,7 @@ async function ensureFirstSeenForAllTabs() {
     }
   }
   if (changed) await writeFirstSeen(map);
+  });
 }
 
 async function syncAutoSleepAlarm() {
@@ -116,13 +123,15 @@ function hasDebuggerPermission() {
 }
 
 async function getState() {
-  const [tabs, groups, firstSeen, cfg, heapAvailable] = await Promise.all([
+  const [found, groups, firstSeen, cfg, heapAvailable] = await Promise.all([
     chrome.tabs.query({}),
     chrome.tabGroups.query({}).catch(() => []),
     readFirstSeen(),
     readConfig(),
     hasDebuggerPermission()
   ]);
+  // A tab still loading has only its destination; lists and exports must not drop it.
+  const tabs = found.map((t) => ({ ...t, url: TH.tabUrl(t) }));
 
   // Tab Haven's own pages are hidden by default, so they never count as duplicates.
   const dupMap = TH.computeDuplicateMap(tabs.filter((t) => !(t.url || '').startsWith(chrome.runtime.getURL(''))), {
@@ -237,6 +246,8 @@ async function groupTabsByMode(mode, scopeTabIds) {
   const buckets = new Map();
   for (const tab of targets) {
     if (tab.pinned) continue; // don't drag pinned tabs into groups
+    // Groups already made are left alone unless their tabs were picked.
+    if (!scope && tab.groupId !== -1) continue;
     const key = TH.groupKeyForTab(tab, mode);
     if (!buckets.has(key)) buckets.set(key, []);
     buckets.get(key).push(tab);
@@ -244,8 +255,8 @@ async function groupTabsByMode(mode, scopeTabIds) {
 
   let groupsCreated = 0;
   let tabsGrouped = 0;
+  const groups = await chrome.tabGroups.query({});
   for (const [name, members] of buckets.entries()) {
-    if (members.length < 2) continue; // avoid singleton noise
     // Group per window to avoid cross-window errors.
     const byWindow = new Map();
     for (const t of members) {
@@ -253,9 +264,11 @@ async function groupTabsByMode(mode, scopeTabIds) {
       byWindow.get(t.windowId).push(t.id);
     }
     for (const [windowId, ids] of byWindow.entries()) {
-      if (ids.length < 1) continue;
+      const found = groups.find((g) => g.windowId === windowId && g.title === String(name).slice(0, 40));
+      if (ids.length < 2 && !found) continue; // avoid singleton noise
       try {
-        await createGroup(windowId, ids, name);
+        if (found) await chrome.tabs.group({ tabIds: ids, groupId: found.id });
+        else await createGroup(windowId, ids, name);
         groupsCreated += 1;
         tabsGrouped += ids.length;
       } catch (e) {
@@ -446,18 +459,14 @@ chrome.tabs.onRemoved.addListener((tabId) => {
 });
 
 chrome.tabs.onReplaced.addListener((addedTabId, removedTabId) => {
-  (async () => {
+  seenQueue(async () => {
     const map = await readFirstSeen();
-    const oldKey = String(removedTabId);
-    const newKey = String(addedTabId);
-    if (map[oldKey] && !map[newKey]) {
-      map[newKey] = map[oldKey];
-      delete map[oldKey];
-      await writeFirstSeen(map);
-    } else {
-      await markFirstSeen(addedTabId, Date.now());
-    }
-  })().catch(() => {});
+    const old = String(removedTabId);
+    const next = String(addedTabId);
+    if (!map[next]) map[next] = map[old] || Date.now();
+    delete map[old];
+    await writeFirstSeen(map);
+  }).catch(() => {});
 });
 
 chrome.alarms.onAlarm.addListener((alarm) => {

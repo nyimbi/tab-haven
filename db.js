@@ -38,6 +38,8 @@
     put: (store, value) => run(store, 'readwrite', (s) => { s.put(value); }),
     putMany: (store, values) => run(store, 'readwrite', (s) => { values.forEach((v) => s.put(v)); }),
     delMany: (store, keys) => run(store, 'readwrite', (s) => { keys.forEach((k) => s.delete(k)); }),
+    // Removes and writes in one transaction, so nothing is lost if the worker stops.
+    replace: (store, keys, values) => run(store, 'readwrite', (s) => { keys.forEach((k) => s.delete(k)); values.forEach((v) => s.put(v)); }),
     clear: (store) => run(store, 'readwrite', (s) => { s.clear(); })
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
