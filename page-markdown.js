@@ -32,6 +32,18 @@
   };
   const block = (s) => (s.trim() ? '\n\n' + s.trim() + '\n\n' : '');
 
+  // Code blocks are held aside while the text around them is tidied and indented.
+  const held = [];
+  const hold = (code) => '\u0000' + (held.push(code) - 1) + '\u0000';
+  // Each line of a returning block takes the indent or quote mark of the line it was on;
+  // a list marker is repeated as spaces.
+  const release = (markdown) => markdown.replace(/^(.*?)\u0000(\d+)\u0000/gm, (_, prefix, i) => {
+    const rest = prefix.replace(/(?:[-*+]|\d+[.)]) /g, (m) => ' '.repeat(m.length));
+    return prefix + held[Number(i)].split('\n').map((l, n) => (n === 0 ? l : l ? rest + l : rest.trimEnd())).join('\n');
+  });
+  const inlined = (markdown) => markdown.replace(/\u0000(\d+)\u0000/g, (_, i) =>
+    held[Number(i)].split('\n').slice(1, -1).map((l) => '`' + l.trim() + '`').join(' '));
+
   function children(el, ctx) {
     return Array.from(el.childNodes, (n) => convert(n, ctx)).join('');
   }
@@ -50,7 +62,7 @@
 
   function table(el, ctx) {
     const rows = Array.from(el.rows).filter((r) => !hidden(r)).map((r) =>
-      Array.from(r.cells, (c) => tidy(children(c, ctx)).replace(/\s*\n\s*/g, ' ').replace(/\|/g, '\\|')));
+      Array.from(r.cells, (c) => inlined(tidy(children(c, ctx))).replace(/\s*\n\s*/g, ' ').replace(/\|/g, '\\|')));
     const width = Math.max(0, ...rows.map((r) => r.length));
     if (width === 0) return '';
     // Single-column tables are usually page layout, not data.
@@ -80,7 +92,7 @@
         const code = node.innerText.replace(/\n+$/, '');
         const hint = (node.className + ' ' + ((node.querySelector('code') || {}).className || '')).match(/(?:language|lang)-([\w+-]+)/);
         const f = fence(code, 3);
-        return '\n\n' + f + (hint ? hint[1] : '') + '\n' + code + '\n' + f + '\n\n';
+        return '\n\n' + hold(f + (hint ? hint[1] : '') + '\n' + code + '\n' + f) + '\n\n';
       }
       case 'CODE': case 'KBD': case 'SAMP': {
         const code = node.textContent.replace(/\s+/g, ' ');
@@ -111,13 +123,10 @@
     }
   }
 
-  // Collapses the spacing the walk leaves behind, but never inside code fences.
+  // Collapses the spacing the walk leaves behind. Code blocks are not in the text yet.
   function tidy(markdown) {
-    return markdown.split(/(^(`{3,})[\s\S]*?^\2$)/m).map((part, i) => {
-      if (i % 3 === 1) return part;
-      if (i % 3 === 2) return '';
-      return part.replace(/[ \t]+\n/g, '\n').replace(/\n[ \t]+(?![ \t]*(?:[-+*]|\d+\.) )/g, '\n').replace(/([^\n ]) {2,}/g, '$1 ').replace(/\n{3,}/g, '\n\n');
-    }).join('').trim();
+    return markdown.replace(/[ \t]+\n/g, '\n').replace(/\n[ \t]+(?![ \t]*(?:(?:[-+*]|\d+\.) |\u0000))/g, '\n')
+      .replace(/([^\n ]) {2,}/g, '$1 ').replace(/\n{3,}/g, '\n\n').trim();
   }
 
   // The article or main region if there is a substantial one, else the whole body.
@@ -132,7 +141,8 @@
   root.thPageMarkdown = function () {
     const region = contentRoot();
     const title = (document.title || location.href).replace(/\s+/g, ' ').trim();
-    const body = tidy(convert(region, { trim: region === document.body }));
+    held.length = 0;
+    const body = release(tidy(convert(region, { trim: region === document.body })));
     const head = '# ' + escapeText(title) + '\n\nSource: <' + location.href.replace(/>/g, '%3E') + '>\nSaved: ' + new Date().toISOString().slice(0, 10);
     const name = title.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'page';
     // A page that opens with its own title should not state it twice.
