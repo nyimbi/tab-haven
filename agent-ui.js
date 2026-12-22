@@ -18,8 +18,18 @@ function shortTime(ms) {
   return new Date(ms).toLocaleTimeString();
 }
 
+// The web tab the owner was on last; this page is itself the active tab.
+let current = '';
+
+async function lastWebTab() {
+  const tabs = (await chrome.tabs.query({})).filter((t) => /^https?:/.test(t.url || ''));
+  return tabs.sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0))[0];
+}
+
 async function refresh() {
-  const status = await send('status');
+  const tab = await lastWebTab();
+  const status = tab ? await send('status', { tabId: tab.id }) : { ok: true, origin: '', reason: 'open a web page first' };
+  current = (status && status.origin) || '';
   if (status && status.ok) {
     badge($('origin'), status.origin || 'not a web page', status.origin ? 'yes' : 'no');
     const state = status.allowed ? 'allowed' : (status.reason || 'not allowed');
@@ -40,9 +50,16 @@ async function refresh() {
   }
   for (const origin of origins) {
     const li = document.createElement('li');
-    li.innerHTML = `<code>${origin}</code> <span class="muted">(approved ${new Date(sites[origin].approvedAt).toLocaleString()})</span>`;
+    const name = document.createElement('code');
+    name.textContent = origin;
+    const when = document.createElement('span');
+    when.className = 'muted';
+    when.textContent = ` (approved ${new Date(sites[origin].approvedAt).toLocaleString()})`;
+    li.append(name, when);
     ul.appendChild(li);
   }
+  const trusted = await send('get_origins');
+  if (document.activeElement !== $('origins')) $('origins').value = ((trusted && trusted.origins) || []).join(' ');
   const logRes = await send('get_log', { limit: 50 });
   const tbody = $('log');
   tbody.innerHTML = '';
@@ -58,22 +75,28 @@ async function refresh() {
   }
 }
 
+// permissions.request must be the first thing a click does, so the origin is already known.
 $('allow').addEventListener('click', async () => {
-  const status = await send('status');
-  if (!status || !status.ok || !status.origin) return;
-  const origin = status.origin;
-  const granted = await chrome.permissions.request({ origins: [`${origin}/*`] });
-  if (!granted) return;
+  const origin = current;
+  if (!origin) return;
+  if (!(await chrome.permissions.request({ origins: [`${origin}/*`] }))) return;
   await send('allow_site', { origin });
   refresh();
 });
 
 $('revoke').addEventListener('click', async () => {
-  const status = await send('status');
-  if (!status || !status.ok || !status.origin) return;
-  await send('revoke_site', { origin: status.origin });
+  if (!current) return;
+  await send('revoke_site', { origin: current });
   refresh();
 });
+
+$('origins').addEventListener('change', async (event) => {
+  await send('set_origins', { origins: event.target.value.split(/[\s,]+/).filter(Boolean) });
+  event.target.blur();
+  refresh();
+});
+
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
 
 $('paused').addEventListener('change', async (event) => {
   await send('set_paused', { paused: event.target.checked });

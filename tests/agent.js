@@ -17,7 +17,6 @@ const ck = (label, cond, extra) => {
 const store = {};
 let hostGranted = false;
 const activeTab = { id: 7, url: 'https://jobs.example.com/list', title: 'Jobs' };
-let listener = null;
 let sent = [];
 
 const chrome = {
@@ -45,17 +44,18 @@ const chrome = {
     }
   },
   scripting: { executeScript: async () => {} },
-  runtime: { onMessage: { addListener: (fn) => { listener = fn; } } }
+  runtime: { getURL: (p) => 'chrome-extension://me/' + p }
 };
 
-const ctx = { chrome, URL, console, Date, JSON, Promise, setTimeout, String, Boolean, Object, Array };
+const ctx = { self: null, chrome, URL, console, Date, JSON, Promise, setTimeout, String, Boolean, Object, Array };
+ctx.self = ctx;
 vm.createContext(ctx);
 vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'agent.js'), 'utf8'), ctx);
 
-function call(op, params = {}) {
-  return new Promise((resolve) => {
-    listener({ type: 'TH_AGENT_CALL', op, params }, {}, resolve);
-  });
+const OWN = { url: 'chrome-extension://me/agent.html' };
+function call(op, params = {}, sender = OWN) {
+  return ctx.AGENT_CALL({ type: 'TH_AGENT_CALL', op, params }, sender)
+    .catch((err) => ({ ok: false, error: String(err.message || err) }));
 }
 
 (async () => {
@@ -101,6 +101,29 @@ function call(op, params = {}) {
   status = await call('status');
   ck('revoked site is refused', status.allowed === false && hostGranted === false,
     JSON.stringify(status));
+
+  // Web pages: only Thuon's origin, and only what Thuon needs.
+  hostGranted = true;
+  const thuon = { url: 'http://127.0.0.1:5111/settings', frameId: 0 };
+  const other = { url: 'http://localhost:3000/', frameId: 0 };
+  for (const [op, params] of [['status'], ['snapshot'], ['allow_site', { origin: 'https://jobs.example.com' }], ['set_paused', { paused: true }]]) {
+    const r = await call(op, params || {}, other);
+    ck(`another local page cannot ${op}`, r.ok === false && /not trusted/.test(r.error), JSON.stringify(r));
+  }
+  for (const [op, params] of [['status'], ['list_sites'], ['set_paused', { paused: true }]]) {
+    ck(`Thuon can ${op}`, (await call(op, params || {}, thuon)).ok === true, op);
+  }
+  for (const [op, params] of [['set_paused', { paused: false }], ['allow_site', { origin: 'https://jobs.example.com' }], ['revoke_site', { origin: 'x' }],
+    ['get_log'], ['set_origins', { origins: ['http://localhost:3000'] }]]) {
+    const r = await call(op, params || {}, thuon);
+    ck(`Thuon cannot ${op} ${JSON.stringify(params || {})}`, r.ok === false && /Tab Haven/.test(r.error), JSON.stringify(r));
+  }
+  ck('a frame on the Thuon origin is refused', (await call('status', {}, { ...thuon, frameId: 3 })).ok === false);
+  await call('set_paused', { paused: false });
+  ck('the owner can trust another origin', (await call('set_origins', { origins: ['http://localhost:3000'] })).ok &&
+    (await call('status', {}, other)).ok === true && (await call('status', {}, thuon)).ok === false);
+  const bad = await call('allow_site', { origin: 'http://localhost/<a href=x>y</a>' });
+  ck('an allowed site must be a bare origin', bad.ok === false && /origin/.test(bad.error), JSON.stringify(bad));
 
   // The log is a bounded ring buffer.
   for (let i = 0; i < 520; i++) await call('snapshot');

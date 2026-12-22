@@ -487,6 +487,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   (async () => {
     const type = msg && msg.type;
     switch (type) {
+      case 'TH_AGENT_CALL':
+        return await AGENT_CALL(msg, sender);
       case 'getState':
         return await getState();
       case 'discardTabs':
@@ -514,7 +516,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         return { error: 'unknown_message' };
     }
   })().then(sendResponse).catch((err) => {
-    sendResponse({ error: String(err && err.message || err) });
+    sendResponse({ ok: false, error: String(err && err.message || err) });
   });
   return true;
 });

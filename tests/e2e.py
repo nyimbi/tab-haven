@@ -199,7 +199,10 @@ async def check_archive(b: Browser, base: str) -> None:
 	await b.home.wait_for_selector('#toast-undo:not([hidden])')
 	await b.home.click('#toast-undo')
 	await b.home.wait_for_timeout(600)
-	assert [t for t in await b.tabs() if t['url'] == base + '?arch2'], 'dashboard undo failed'
+	restored = [t for t in await b.tabs() if t['url'] == base + '?arch2']
+	assert restored, 'dashboard undo failed'
+	# The export lists what the dashboard shows, so wait for it to catch up.
+	await b.home.wait_for_selector(f'.row-check[data-id="{restored[0]["id"]}"]', state='attached')
 	await tool(b.home, '#export-panel')
 	await b.home.select_option('#export-format', 'json')
 	async with b.home.expect_download() as info:
@@ -578,6 +581,7 @@ async def check_page_markdown(b: Browser, base: str) -> None:
 	assert md.count('# Otters: A Field Guide') == 1, 'title repeated'
 	for want in ('## Habits', 'They are **very** playful and *quick*.', f'[a river]({base}river.html)', '- swim\n- dive\n  - deeply',
 			'1. first\n2. second', '> Hold hands while sleeping.', '```python\nif  x:\n    print("`hi`")\n```', 'Use `ls -l` here.',
+			'1. install\n   ```\n   def f():\n       return 1\n\n   f()\n   ```', '> ```\n>   indented\n> ```',
 			'| Species | Size |\n| --- | --- |\n| Sea \\| river | big |', f'![An otter]({base}otter.png)', '\\# not a heading', '1\\. not a list', 'a\\*b\\_c \\<tag>'):
 		assert want in md, f'missing {want!r} in:\n{md}'
 	for unwanted in ('SITE MENU', 'FOOTER TEXT', 'SECRET', 'alert(', 'javascript:', 'Subscribe'):
@@ -1103,6 +1107,65 @@ async def check_tab_menu(b: Browser, base: str) -> None:
 	await b.home.evaluate('w => chrome.windows.remove(w).catch(() => {})', win)
 
 
+async def check_no_page_lost(b: Browser, base: str) -> None:
+	# Pages that differ only in their fragment are each archived, and survive later archiving.
+	urls = [f'{base}?lose#{f}' for f in ('inbox/AAA', 'inbox/BBB', 'top', 'end')]
+	ids = [await b.open(u) for u in urls]
+	assert (await b.send({'type': 'archiveTabs', 'tabIds': ids[:3]}))['archived'] == 3
+	assert (await b.send({'type': 'archiveTabs', 'tabIds': ids[3:]}))['archived'] == 1
+	assert sorted(r['url'] for r in await b.db('archive') if '?lose' in r['url']) == sorted(urls)
+
+	# Snoozing keeps the pin and the group.
+	pinned = await b.open(base + '?snz-pin')
+	member = await b.open(base + '?snz-group')
+	await b.home.evaluate('async ([p, g]) => { await chrome.tabs.update(p, {pinned: true}); await chrome.tabGroups.update(await chrome.tabs.group({tabIds: [g]}), {title: "Later", color: "pink"}) }', [pinned, member])
+	await b.send({'type': 'snoozeTabs', 'tabIds': [pinned, member], 'wakeAt': 4102444800000})
+	rows = [r for r in await b.db('snoozed') if '?snz-' in r['url']]
+	await b.send({'type': 'wakeSnoozed', 'ids': [r['id'] for r in rows]})
+	await b.home.wait_for_timeout(800)
+	back = {t['url'].split('?')[-1]: t for t in await b.tabs() if '?snz-' in t['url']}
+	group = await b.home.evaluate('g => chrome.tabGroups.get(g)', back['snz-group']['groupId'])
+	assert back['snz-pin']['pinned'] and group['title'] == 'Later' and group['color'] == 'pink', (back, group)
+	await b.home.evaluate('i => chrome.tabs.remove(i)', [t['id'] for t in back.values()])
+
+
+async def check_agent(b: Browser, base: str) -> None:
+	# Every listener is loaded here, so this is what an agent call really gets back.
+	trusted = base.rstrip('/').rsplit('/', 1)[0] if base.endswith('.html') else '/'.join(base.split('/')[:3])
+	ask = 'async ([op, params]) => chrome.runtime.sendMessage({type: "TH_AGENT_CALL", op, params})'
+	assert (await b.home.evaluate(ask, ['status', {}]))['ok']
+	assert (await b.home.evaluate(ask, ['set_origins', {'origins': [trusted]}]))['ok']
+
+	page = await b.ctx.new_page()
+	await page.goto(base + '?agent')
+	relay = '''op => new Promise(ok => { const id = 'i' + Math.random();
+		addEventListener('message', e => { if (e.data.id === id && e.data.direction === 'response') ok(e.data) });
+		postMessage({channel: 'thuon-extension', id, direction: 'request', op, params: {}}, location.origin) })'''
+	await page.wait_for_timeout(700)
+	answer = await asyncio.wait_for(page.evaluate(relay, 'status'), 10)
+	assert answer['ok'] and answer['data']['origin'] == trusted, answer
+	refused = await asyncio.wait_for(page.evaluate(relay, 'get_log'), 10)
+	assert not refused['ok'] and 'Tab Haven' in refused['error'], refused
+
+	# The Agent page offers the web tab used last, not itself.
+	await page.bring_to_front()
+	agent = await b.page('agent.html')
+	await agent.wait_for_timeout(700)
+	assert await agent.text_content('#origin') == trusted
+
+	# Rich text editors can be filled.
+	await page.evaluate("document.body.innerHTML = '<div contenteditable=true aria-label=body>old</div><div onclick=\"1\">plain</div>'")
+	tab = await agent.evaluate('async u => (await chrome.tabs.query({})).find(t => t.url === u).id', base + '?agent')
+	out = await agent.evaluate('''async id => { await chrome.scripting.executeScript({target: {tabId: id}, files: ['agent-content.js']});
+		const to = m => chrome.tabs.sendMessage(id, {channel: 'thuon-agent', ...m});
+		const els = (await to({op: 'snapshot'})).snapshot.elements;
+		return [await to({op: 'act', ref: els[0].ref, action: 'fill', value: 'new words'}), await to({op: 'act', ref: els[1].ref, action: 'fill', value: 'x'})] }''', tab)
+	assert out[0]['ok'] and not out[1]['ok'] and 'not a text field' in out[1]['error'], out
+	assert await page.inner_text('[contenteditable]') == 'new words'
+	await agent.close()
+	await page.close()
+
+
 async def check_store_build(b: Browser, base: str) -> None:
 	import zipfile
 	out = subprocess.run(['node', 'tools/package.js'], cwd=SRC, check=True, capture_output=True, text=True).stdout.strip()
@@ -1173,7 +1236,7 @@ async def main() -> None:
 		Path(site, 'article.html').write_text('''<title>Otters: A Field Guide</title><nav>SITE MENU</nav><article><h1>Otters: A Field Guide</h1>
 			<h2>Habits</h2><p>They are <strong>very</strong> playful and <em>quick</em>. See <a href="river.html">a river</a>.<a href="javascript:alert(1)"></a></p>
 			<ul><li>swim</li><li>dive<ul><li>deeply</li></ul></li></ul><ol><li>first</li><li>second</li></ol>
-			<blockquote><p>Hold hands while sleeping.</p></blockquote><pre><code class="language-python">if  x:\n    print("`hi`")\n</code></pre><p>Use <code>ls -l</code> here.</p>
+			<blockquote><p>Hold hands while sleeping.</p></blockquote><pre><code class="language-python">if  x:\n    print("`hi`")\n</code></pre><p>Use <code>ls -l</code> here.</p><ol><li>install<pre>def f():\n    return 1\n\nf()</pre></li></ol><blockquote><pre>  indented</pre></blockquote>
 			<table><tr><th>Species</th><th>Size</th></tr><tr><td>Sea | river</td><td>big</td></tr></table><img src="otter.png" alt="An otter">
 			<p># not a heading</p><p>1. not a list</p><p>a*b_c &lt;tag&gt;</p><div style="display:none">SECRET</div><button>Subscribe</button>
 			<script>alert(0)</script></article><footer>FOOTER TEXT</footer>''')
@@ -1185,7 +1248,7 @@ async def main() -> None:
 					checks = [functools.partial(check_groups_and_memory, memory=memory)]
 					if not memory:
 						checks += [check_archive, check_auto_archive_and_triage, check_notes_snooze_nudge_search,
-							check_text_snapshots_bookmarks_backup, check_mirror_and_organizer, check_links_and_topics, check_group_sorting, check_menus, check_page_markdown, check_add_to_group, check_layout, check_group_placing, check_merge_groups, check_archive_shortcut, check_tab_menu, check_store_build, check_pages, check_updates]
+							check_text_snapshots_bookmarks_backup, check_mirror_and_organizer, check_links_and_topics, check_group_sorting, check_menus, check_page_markdown, check_add_to_group, check_layout, check_group_placing, check_merge_groups, check_archive_shortcut, check_tab_menu, check_no_page_lost, check_agent, check_store_build, check_pages, check_updates]
 					for check in checks:
 						await check(b, base)
 						print('ok', getattr(check, '__name__', 'groups_and_memory'), 'memory' if memory else '')

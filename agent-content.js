@@ -92,6 +92,19 @@
   }
 
   function nativeFill(el, value) {
+    if (el.isContentEditable) {
+      el.focus();
+      getSelection().selectAllChildren(el);
+      // Editors listen for the input events a real edit raises; set the text only if refused.
+      if (!document.execCommand('insertText', false, value)) {
+        el.textContent = value;
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+      return;
+    }
+    if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement)) {
+      throw new Error('not a text field');
+    }
     const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype :
       el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
     const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;

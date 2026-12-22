@@ -5,6 +5,8 @@
 // the Thuon relay lives in thuon-bridge.js.
 //
 // Policy, in one place:
+//  - a web page may call in only from a trusted Thuon origin, and only for what Thuon
+//    needs; widening what the agent may do takes one of Tab Haven's own pages;
 //  - a site must be explicitly allowed by the owner (per origin) AND its
 //    optional host permission granted;
 //  - a global pause switch stops everything;
@@ -16,6 +18,9 @@
   const LOG_KEY = 'thAgentLog';
   const PAUSE_KEY = 'thAgentPaused';
   const LOG_CAP = 500;
+  const ORIGINS_KEY = 'thAgentOrigins';
+  const DEFAULT_ORIGINS = ['http://127.0.0.1:5111', 'http://localhost:5111'];
+  const PAGE_OPS = new Set(['status', 'snapshot', 'act', 'list_sites', 'set_paused']);
 
   async function readSites() {
     const data = await chrome.storage.local.get([SITES_KEY]);
@@ -57,6 +62,19 @@
     }
   }
 
+  async function trustedOrigins() {
+    const data = await chrome.storage.local.get([ORIGINS_KEY]);
+    return data[ORIGINS_KEY] || DEFAULT_ORIGINS;
+  }
+
+  // Why a caller may not do this, or '' when it may.
+  async function refusal(op, params, sender) {
+    if (String(sender.url || '').startsWith(chrome.runtime.getURL(''))) return '';
+    if (sender.frameId || !(await trustedOrigins()).includes(originOf(sender.url))) return 'this page is not trusted to control the agent';
+    if (!PAGE_OPS.has(op) || (op === 'set_paused' && params.paused !== true)) return `${op} can only be done from Tab Haven's own pages`;
+    return '';
+  }
+
   async function activeTab() {
     const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
     if (!tab || tab.id == null) throw new Error('no active tab');
@@ -76,6 +94,7 @@
 
   async function allowSite(origin) {
     if (!origin) throw new Error('not a web page');
+    if (originOf(origin) !== origin) throw new Error('not a bare web origin');
     // The caller (UI) must have requested the host permission from a user gesture.
     const granted = await chrome.permissions.contains({ origins: [`${origin}/*`] });
     if (!granted) throw new Error('host permission is not granted');
@@ -127,27 +146,36 @@
     }
   }
 
-  chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
-    if (!msg || msg.type !== 'TH_AGENT_CALL') return false;
-    (async () => {
-      switch (msg.op) {
-        case 'snapshot': sendResponse(await call('snapshot')); break;
-        case 'act': sendResponse(await call('act', msg.params || {})); break;
-        case 'status': {
-          const tab = await activeTab();
-          const origin = originOf(tab.url);
-          sendResponse({ ok: true, origin, title: tab.title, ...(await siteState(origin)),
-            paused: await isPaused() });
-          break;
-        }
-        case 'allow_site': sendResponse({ ok: true, record: await allowSite(msg.params.origin) }); break;
-        case 'revoke_site': sendResponse({ ok: true, revoked: await revokeSite(msg.params.origin) }); break;
-        case 'list_sites': sendResponse({ ok: true, sites: await readSites() }); break;
-        case 'get_log': sendResponse({ ok: true, log: await getLog(msg.params.limit || 100) }); break;
-        case 'set_paused': sendResponse({ ok: true, paused: await setPaused(msg.params.paused) }); break;
-        default: sendResponse({ ok: false, error: `unknown op ${msg.op}` });
+  // Called by the one message listener in background.js.
+  self.AGENT_CALL = async (msg, sender) => {
+    const params = msg.params || {};
+    const refused = await refusal(msg.op, params, sender);
+    if (refused) {
+      await log({ origin: originOf(sender.url), op: String(msg.op), outcome: 'refused', error: refused });
+      return { ok: false, error: refused };
+    }
+    switch (msg.op) {
+      case 'snapshot': return call('snapshot');
+      case 'act': return call('act', params);
+      case 'status': {
+        // The Agent page names the tab it is about; Thuon means the one in front.
+        const tab = params.tabId ? await chrome.tabs.get(params.tabId) : await activeTab();
+        const origin = originOf(tab.url);
+        return { ok: true, origin, title: tab.title, ...(await siteState(origin)), paused: await isPaused() };
       }
-    })().catch(err => sendResponse({ ok: false, error: String(err && err.message || err) }));
-    return true;
-  });
+      case 'allow_site': return { ok: true, record: await allowSite(params.origin) };
+      case 'revoke_site': return { ok: true, revoked: await revokeSite(params.origin) };
+      case 'list_sites': return { ok: true, sites: await readSites() };
+      case 'get_log': return { ok: true, log: await getLog(params.limit || 100) };
+      case 'set_paused': return { ok: true, paused: await setPaused(params.paused) };
+      case 'get_origins': return { ok: true, origins: await trustedOrigins() };
+      case 'set_origins': {
+        const origins = (params.origins || []).map(originOf).filter(Boolean);
+        await chrome.storage.local.set({ [ORIGINS_KEY]: origins });
+        await log({ origin: origins.join(' '), op: 'set_origins', outcome: 'ok' });
+        return { ok: true, origins };
+      }
+      default: return { ok: false, error: `unknown op ${msg.op}` };
+    }
+  };
 })();
