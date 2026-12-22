@@ -30,7 +30,32 @@
     plain: 'plain'
   };
 
+  // The colors offered on a tab's menu. Any other #rrggbb comes from the picker.
+  const TAB_COLORS = { Red: '#d93025', Orange: '#e8710a', Yellow: '#f2b600', Green: '#188038', Blue: '#1a73e8', Purple: '#9334e6', Black: '#202124' };
+  const hexColor = (v) => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : '');
+
+  function normalizeColorRules(rules) {
+    return (Array.isArray(rules) ? rules : []).map((r) => ({
+      match: r && r.match === 'regex' ? 'regex' : 'text',
+      pattern: String((r && r.pattern) || '').slice(0, 300),
+      color: hexColor(r && r.color)
+    })).filter((r) => r.pattern && r.color).slice(0, 100);
+  }
+
+  // choice: undefined follows the rules, '' means no color at all, '#rrggbb' is that color.
+  function colorFor(url, choice, rules) {
+    if (choice !== undefined && choice !== null) return hexColor(choice);
+    const text = String(url || '');
+    const hit = normalizeColorRules(rules).find((r) => {
+      if (r.match === 'text') return text.toLowerCase().includes(r.pattern.toLowerCase());
+      try { return new RegExp(r.pattern, 'i').test(text); } catch (e) { return false; }
+    });
+    return hit ? hit.color : '';
+  }
+
   const DEFAULT_CONFIG = {
+    colorRules: [],
+    colorWash: false,
     autoSleepEnabled: false,
     autoSleepMinutes: 60,
     stripHashForDuplicates: true,
@@ -501,6 +526,10 @@
     TYPE_LABELS,
     DEFAULT_CONFIG,
     defaultConfig,
+    TAB_COLORS,
+    hexColor,
+    normalizeColorRules,
+    colorFor,
     parseUrl,
     safeHostname,
     getDomain,

@@ -106,6 +106,14 @@ Or **snooze** it. The tab vanishes and returns in 3 hours, tomorrow, on Monday o
 
 Once a day, and before it closes five or more tabs at a go, Tab Haven takes a picture of your open windows. It keeps the last 30 automatic ones and, counted separately, the last 30 you took yourself. **Reopen** brings one back in new windows without touching what you have open now.
 
+### Color a tab
+
+Two tabs from the same site look identical, which is how things get typed into production. Right-click a tab, choose **Color**, and its icon gets a dot in that color: red, orange, yellow, green, blue, purple, black, or anything from the picker under **Custom**. Older Chrome: **More > Color this tab** in the popup.
+
+The color stays with that tab through reloads and restarts. You can also color by address (**Library > Settings > Color tabs by address**), for example red for every address containing `prod.`, and choose a wash over the whole icon instead of a dot. A color picked on a tab beats the rules. **No color** takes it off.
+
+Chrome lets no extension paint the tab itself, so this works on the icon. The first time, it asks for website access. Chrome's own pages and its PDF viewer cannot be colored, and a sleeping tab gets its color when it wakes.
+
 ## Chapter 3: Where on earth is that page?
 
 One search box looks through open tabs, the archive, snoozed tabs and your notes. You'll find it in the popup, side panel and Library, or type `th` and a space in the address bar. If you want your browsing history and bookmarks searched too, press **Include history** or **Include bookmarks** in the Library and say yes when Chrome asks.
@@ -266,7 +274,7 @@ Change the first four at `chrome://extensions/shortcuts`, and look there if one 
 | `activeTab`, `scripting` | Saving a page as Markdown, copying a group's links, and reading page text if you opt in to that |
 | `history`, `bookmarks` | Optional: searching them, and mirroring, cleaning and organizing bookmarks |
 | `downloads` | Optional: putting a saved page's pictures in a folder beside it |
-| Website access | Optional: saving pictures with a page, page text search, link checks, saving several pages at once, and the sites you let Thuon use |
+| Website access | Optional: coloring tabs, saving pictures with a page, page text search, link checks, saving several pages at once, and the sites you let Thuon use |
 | `localhost`, `127.0.0.1` | Where Thuon's page lives, so it can talk to the extension |
 | `debugger` | Only if you opt in to memory measurement |
 

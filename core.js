@@ -36,6 +36,7 @@
       else out[key] = Array.isArray(v) ? v : fallback;
     }
     out.groupRules = TH.normalizeRules(out.groupRules);
+    out.colorRules = TH.normalizeColorRules(out.colorRules);
     for (const key of ['dupeWhitelist', 'archiveExclude', 'textExclude']) out[key] = TH.normalizeWhitelist(out[key]);
     return out;
   }
@@ -456,6 +457,7 @@
     const pages = ['http://*/*', 'https://*/*', 'file:///*'];
     const page = (id, title, extra) => ({ id, title, contexts: ['page'], documentUrlPatterns: pages, ...extra });
     const action = (id, title) => ({ id, title, contexts: ['action'] });
+    const colors = Object.entries(TH.TAB_COLORS).map(([name, hex]) => [hex, name]).concat([['custom', 'Custom…'], ['none', 'No color']]);
     const snoozes = { later: 'In 3 hours', tomorrow: 'Tomorrow 9:00', monday: 'Monday 9:00', week: 'In a week' };
     // Right-clicking a tab in the strip (Chrome 150 and later; older versions skip these).
     const strip = (id, title, parentId) => ({ id, title, contexts: ['tab'], ...(parentId ? { parentId } : {}) });
@@ -466,6 +468,8 @@
       ...Object.entries(snoozes).map(([k, v]) => strip('tab-snooze:' + k, v, 'tab-snooze')),
       strip('tab-sort', 'Sort this tab group'),
       ...Object.entries(GROUP_ORDERS).map(([k, v]) => strip('tab-sort:' + k, v, 'tab-sort')),
+      strip('tab-color', 'Color'),
+      ...colors.map(([k, v]) => strip('tab-color:' + k, v, 'tab-color')),
       strip('tab-groups', 'Tab groups'),
       strip('tab-group-site', 'Group tabs from this website', 'tab-groups'),
       strip('tab-merge-here', "Merge this window's groups into this one", 'tab-groups'),
@@ -478,6 +482,8 @@
       ...Object.entries(snoozes).map(([k, v]) => page('snooze:' + k, v, { parentId: 'snooze' })),
       page('sort', 'Sort this tab group'),
       ...Object.entries(GROUP_ORDERS).map(([k, v]) => page('sort:' + k, v, { parentId: 'sort' })),
+      page('color', 'Color this tab'),
+      ...colors.map(([k, v]) => page('color:' + k, v, { parentId: 'color' })),
       page('save-markdown', 'Save page as Markdown'),
       page('copy-group', "Copy this tab group's links"),
       page('collapse-groups', 'Collapse all tab groups'),

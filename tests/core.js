@@ -31,6 +31,12 @@ const ids = (list) => list.map((t) => t.id).join();
   ck('pictures on private hosts are not fetched for a public page', !TH.mayFetchPicture('http://127.0.0.1/admin.png', 'https://a.com/') && !TH.mayFetchPicture('http://192.168.1.1/x.png', 'https://a.com/'));
   ck('public, same-site and local-page pictures are fetched', TH.mayFetchPicture('https://cdn.com/x.png', 'https://a.com/') &&
     TH.mayFetchPicture('http://10.0.0.1/x.png', 'http://10.0.0.1/page') && TH.mayFetchPicture('http://localhost:2/x.png', 'http://127.0.0.1:1/'));
+  const rules = [{ match: 'text', pattern: 'PROD.', color: '#D93025' }, { match: 'regex', pattern: '^https://stag', color: '#188038' }, { match: 'regex', pattern: '(', color: '#000000' }];
+  ck('the first matching rule colors an address', TH.colorFor('https://prod.a.com/', undefined, rules) === '#d93025' && TH.colorFor('https://staging.a.com/', undefined, rules) === '#188038' && TH.colorFor('https://a.com/', undefined, rules) === '');
+  ck('a color picked on the tab beats rules, and no color stays none', TH.colorFor('https://prod.a.com/', '#123456', rules) === '#123456' && TH.colorFor('https://prod.a.com/', '', rules) === '');
+  ck('only real colors are kept in rules', TH.sanitizeConfig({ colorRules: [{ pattern: 'a', color: 'red' }, { pattern: '', color: '#000000' }, ...rules] }).colorRules.length === 3);
+  const menuIds = TH.menuItems().map((i) => i.id);
+  ck('both menus offer colors, custom and none', ['tab-color:#d93025', 'tab-color:custom', 'tab-color:none', 'color:#d93025', 'color:none'].every((i) => menuIds.includes(i)));
   const b64 = (bytes) => Buffer.from(bytes).toString('base64');
   ck('pictures are typed by an allowed list and their first bytes', TH.pictureKind('data:image/PNG;base64,' + b64([137, 80, 78, 71, 13, 10])) === 'png' &&
     TH.pictureKind('data:image/SVG+XML,<svg/>') === 'svg' && TH.pictureKind('data:image/html;base64,' + b64([60, 115])) === '' &&

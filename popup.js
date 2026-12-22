@@ -178,6 +178,9 @@
     byId('side-panel').addEventListener('click', () => {
       chrome.sidePanel.open({ windowId: tab.windowId }).then(() => window.close());
     });
+    byId('color-tab').addEventListener('click', () => {
+      chrome.windows.create({ url: 'color.html?tabs=' + tab.id, type: 'popup', width: 480, height: 620 }).then(() => window.close());
+    });
     byId('library').addEventListener('click', () => { chrome.tabs.create({ url: 'library.html' }); });
     byId('save-markdown').addEventListener('click', async () => {
       // Website access reads pictures from other sites; downloads puts them in a folder. Declining still saves the page.

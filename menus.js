@@ -179,6 +179,9 @@ async function runMenu(info, tab) {
     case 'snooze':
       if ((await snoozeTabs(targets, TH.snoozeTime(arg, Date.now()))).snoozed) return;
       return flash(tab.id, false);
+    case 'color':
+      if (arg === 'custom') return chrome.windows.create({ url: chrome.runtime.getURL('color.html?tabs=' + targets.join(',')), type: 'popup', width: 480, height: 620 });
+      return flash(tab.id, (await setTabColor(targets, arg)).failed === 0);
     case 'sort': {
       if (tab.groupId === -1) return flash(tab.id, false);
       const result = await sortGroups([tab.groupId], arg);
@@ -243,8 +246,11 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
   if (info.menuItemId === 'open-panel') chrome.sidePanel.open({ windowId: tab.windowId }).catch(console.error);
   else {
     // Pictures on other sites need website access, which can only be asked for first thing in a click.
+    // So does coloring a tab, which draws on the site's page.
+    const sites = ['http://*/*', 'https://*/*'];
     const access = info.menuItemId === 'save-markdown'
-      ? chrome.permissions.request({ permissions: ['downloads'], origins: ['http://*/*', 'https://*/*'] }).catch(() => false) : null;
+      ? chrome.permissions.request({ permissions: ['downloads'], origins: sites }).catch(() => false)
+      : /^(tab-)?color:#/.test(info.menuItemId) ? chrome.permissions.request({ origins: sites }).catch(() => false) : null;
     Promise.resolve(access).then(() => runMenu(info, tab)).catch(console.error);
   }
 });

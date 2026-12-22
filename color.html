@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tab colors</title>
+  <meta name="color-scheme" content="light dark">
+  <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="color.css">
+</head>
+<body>
+  <main>
+    <section id="pick" hidden>
+      <h1 id="pick-title">Color this tab</h1>
+      <div id="swatches" class="row"></div>
+      <form id="custom" class="row">
+        <label>Any color <input type="color" id="custom-color" value="#d93025"></label>
+        <button>Apply</button>
+        <button type="button" data-color="none">No color</button>
+      </form>
+    </section>
+
+    <section>
+      <h2>Color by address</h2>
+      <p class="muted">The first matching rule wins. A color picked on a tab beats every rule.</p>
+      <form id="rules-form">
+        <div id="rules"></div>
+        <div class="row">
+          <button type="button" id="add-rule">Add rule</button>
+          <label><input type="checkbox" id="wash"> Wash the whole icon instead of adding a dot</label>
+          <button>Save</button>
+        </div>
+      </form>
+    </section>
+    <p id="status" role="status"></p>
+  </main>
+  <template id="rule">
+    <div class="row rule">
+      <select name="match" aria-label="How to match"><option value="text">Address contains</option><option value="regex">Address matches (regex)</option></select>
+      <input name="pattern" aria-label="Pattern" placeholder="prod.example.com" required>
+      <input name="color" type="color" aria-label="Color" value="#d93025">
+      <button type="button" data-remove aria-label="Remove rule">Remove</button>
+    </div>
+  </template>
+  <script src="shared.js"></script>
+  <script src="color.js"></script>
+</body>
+</html>

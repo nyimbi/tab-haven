@@ -15,6 +15,7 @@ Tab Haven helps you find, group, put to sleep, archive and deduplicate browser t
 | Browsing history | Only if you grant the optional history permission | Showing matches when you search. Tab Haven does not keep a copy of your history |
 | Bookmarks | Only if you grant the optional bookmarks permission | Searching, checking, organizing and mirroring bookmarks |
 | Title, address, text and form values of the tab in front | Only on a site you allowed on the Agent page, when Thuon asks. Fields recognised as passwords, one-time codes, PINs or card details are masked | Letting Thuon read the page and act on it |
+| Colors you give tabs, with the tab's address, and your color rules | When you color a tab or add a rule | Keeping the color after a reload or restart. Private tabs are not written down |
 | Agent log: time, site, request and outcome | When a page asks to use agent control | Showing you what was asked; the last 500 entries are kept |
 | Text of web pages | Only if you switch on page text search, or ask to save pages as Markdown or copy a group's links | Searching inside pages, or producing the file or list you asked for |
 
@@ -30,6 +31,7 @@ Removing the extension deletes what it stored. Files you exported, and bookmarks
 
 * Saving a page as Markdown: its pictures are requested again from the sites that host them, without your cookies (pictures the page itself can already read are read by the page), and written to your Downloads folder. Nothing is sent anywhere else.
 * Agent control: what Thuon asks for is handed to the Thuon page on your own machine (`127.0.0.1` or `localhost`). What Thuon does with it after that is up to Thuon and its settings. Nothing is handed over for a site you have not allowed, or while the agent is paused.
+* Coloring a tab: the site's icon is fetched again from its own address, without cookies, and redrawn on your device.
 * Link checks: when you ask Tab Haven to check bookmarks, your browser contacts those addresses, without cookies, to see whether they still respond.
 * Tab lists display each tab's icon from the address Chrome reports for it.
 * If you use the bookmark mirror or organizer and have Chrome sync switched on, Chrome syncs those bookmarks with your Google account under Google's privacy policy.

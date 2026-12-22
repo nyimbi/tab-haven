@@ -516,6 +516,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         return await applyGroupRules(msg.tabIds || null);
       case 'measureHeap':
         return await measureHeapForTabs(msg.tabIds || []);
+      case 'setTabColor':
+        return await setTabColor(msg.tabIds, msg.color);
+      case 'repaintTab':
+        return sender.tab ? { ok: await paintTab(sender.tab) } : { ok: false };
       case 'setConfig':
         return await applyConfig(msg.patch);
       case 'runAutoSleep':
@@ -531,4 +535,4 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 });
 
 // Loaded last: it uses the declarations above while it is being evaluated.
-importScripts('features.js', 'organizer.js', 'menus.js');
+importScripts('features.js', 'organizer.js', 'colors.js', 'menus.js');

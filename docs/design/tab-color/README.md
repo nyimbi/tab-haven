@@ -9,9 +9,9 @@
 **Behaviour.**
 
 - Tab menu: Color > Red, Orange, Yellow, Green, Blue, Purple, Black, Custom…, No color. Several highlighted tabs are colored together. The popup offers the same choice, for older Chrome.
-- The mark is a dot in the corner of the site's own icon, or a wash over the whole icon (a setting). Any `#rrggbb`.
+- The mark is a dot in the corner of the site's own icon, or a wash over the whole icon (one setting for all). Any `#rrggbb`.
 - A choice made on a tab belongs to that tab. It survives reload, navigation and browser restart.
-- Rules on the dashboard: text or regular expression matched against the address, a color, a style. The first match wins. A color chosen on the tab beats every rule.
+- Rules on the color page (linked from Library settings): text or regular expression matched against the address, and a color. The first match wins. A color chosen on the tab beats every rule.
 - No color restores the site's own icon at once, without reloading.
 - Website access is asked for on first use. Without it only the current page can be marked, until it navigates.
 - A tab that cannot be marked (Chrome pages, sleeping tabs) reports failure; a sleeping tab is marked when it wakes.
@@ -35,3 +35,4 @@ Rollback: revert; reloading a tab restores its icon.
 1. First design (a one-tab group) was replaced by the icon mark at the owner's choice: it works on tabs inside groups and allows any color.
 2. From the sample code the owner supplied: kept the dot and wash styles and the observer for pages that change their icon. Not kept: a script on every site from install (`<all_urls>`), deleting the page's icon links (No color then needed a reload), and per-site or per-address choices only (two tabs on one address could not differ).
 3. Plan: per-tab choices are keyed by tab id and also saved with the address, because tab ids change on restart.
+4. Build: No color puts the page's own picture back as a stand-in until the page next changes its icon. Restoring only the link did nothing where the icon could not be downloaded again, which the browser tests showed.

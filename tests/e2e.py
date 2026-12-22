@@ -1304,6 +1304,57 @@ async def check_review_fixes(b: Browser, base: str) -> None:
 	await page.close()
 
 
+async def check_tab_color(b: Browser, base: str) -> None:
+	ev = b.worker.evaluate
+	# The pixel where the dot goes, read from the icon Chrome shows for the tab.
+	pixel = '''async ([id, x]) => { const url = (await chrome.tabs.get(id)).favIconUrl || '';
+		if (!url.startsWith('data:image/png')) return url;
+		const img = await createImageBitmap(await (await fetch(url)).blob());
+		const g = new OffscreenCanvas(32, 32).getContext('2d'); g.drawImage(img, 0, 0);
+		return '#' + [...g.getImageData(x, x, 1, 1).data.slice(0, 3)].map(v => v.toString(16).padStart(2, '0')).join('') }'''
+
+	async def shows(tab: int, color: str, x: int = 22) -> None:
+		for _ in range(40):
+			got = await ev(pixel, [tab, x])
+			if got == color or (color == '' and got not in ('#ab12cd', '#1a73e8', '#188038', '#9334e6')):
+				return
+			await b.home.wait_for_timeout(150)
+		raise AssertionError(f'tab {tab} shows {got[:80]}, wanted {color or "its own icon"}')
+
+	one = await b.open(base + 'story.html?c1')
+	two = await b.open(base + 'story.html?c2')
+	assert (await b.send({'type': 'setTabColor', 'tabIds': [one], 'color': '#AB12CD'}))['done'] == 1
+	await shows(one, '#ab12cd')
+	await ev('async i => chrome.tabs.reload(i)', one)
+	await b.home.wait_for_timeout(500)
+	await shows(one, '#ab12cd')
+	page = [p for p in b.ctx.pages if p.url.endswith('?c1')][0]
+	await page.evaluate("() => { const l = document.createElement('link'); l.rel = 'icon'; l.href = 'otter.png'; document.head.append(l) }")
+	await b.home.wait_for_timeout(600)
+	await shows(one, '#ab12cd')
+	await b.send({'type': 'setTabColor', 'tabIds': [one], 'color': 'none'})
+	await shows(one, '')
+	assert await page.evaluate("() => [...document.querySelectorAll('link[rel~=icon]')].every(l => !l.dataset.thColor) && !!document.querySelector('link[rel=icon]:not([data-th-color])')")
+
+	await b.send({'type': 'setConfig', 'patch': {'colorRules': [{'match': 'text', 'pattern': 'story.html?c', 'color': '#188038'}]}})
+	await shows(two, '#188038')
+	await b.send({'type': 'setTabColor', 'tabIds': [two], 'color': '#1a73e8'})
+	await shows(two, '#1a73e8')
+	await b.send({'type': 'setTabColor', 'tabIds': [two], 'color': 'none'})
+	await shows(two, '')
+
+	# The picker window saves rules.
+	picker = await b.page(f'color.html?tabs={two}')
+	await picker.click('#swatches [aria-label=Purple]')
+	await shows(two, '#9334e6')
+	await picker.click('[data-remove]')
+	await picker.click('#rules-form button:not([type])')
+	await picker.wait_for_function('() => document.querySelector("#status").textContent === "Saved."')
+	assert (await b.send({'type': 'getState'}))['config']['colorRules'] == []
+	await picker.close()
+	await page.close()
+
+
 async def check_store_build(b: Browser, base: str) -> None:
 	import zipfile
 	out = subprocess.run(['node', 'tools/package.js'], cwd=SRC, check=True, capture_output=True, text=True).stdout.strip()
@@ -1396,7 +1447,7 @@ async def main() -> None:
 					checks = [functools.partial(check_groups_and_memory, memory=memory)]
 					if not memory:
 						checks += [check_archive, check_auto_archive_and_triage, check_notes_snooze_nudge_search,
-							check_text_snapshots_bookmarks_backup, check_mirror_and_organizer, check_links_and_topics, check_group_sorting, check_menus, check_page_markdown, check_page_pictures, check_hostile_pictures, check_add_to_group, check_layout, check_group_placing, check_merge_groups, check_archive_shortcut, check_tab_menu, check_no_page_lost, check_agent, check_review_fixes, check_store_build, check_pages, check_updates]
+							check_text_snapshots_bookmarks_backup, check_mirror_and_organizer, check_links_and_topics, check_group_sorting, check_menus, check_page_markdown, check_page_pictures, check_hostile_pictures, check_add_to_group, check_layout, check_group_placing, check_merge_groups, check_archive_shortcut, check_tab_menu, check_no_page_lost, check_agent, check_review_fixes, check_tab_color, check_store_build, check_pages, check_updates]
 					for check in checks:
 						await check(b, base)
 						print('ok', getattr(check, '__name__', 'groups_and_memory'), 'memory' if memory else '')
