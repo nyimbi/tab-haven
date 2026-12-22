@@ -182,6 +182,15 @@
       chrome.windows.create({ url: 'color.html?tabs=' + tab.id, type: 'popup', width: 480, height: 620 }).then(() => window.close());
     });
     byId('library').addEventListener('click', () => { chrome.tabs.create({ url: 'library.html' }); });
+    if (window.TH.videoId(tab.url)) {
+      const explain = byId('explain');
+      explain.hidden = false;
+      explain.addEventListener('click', async () => {
+        await chrome.storage.local.set({ thVideoUrl: tab.url, thVideoTitle: tab.title || '' });
+        chrome.tabs.create({ url: 'library.html#video' });
+        window.close();
+      });
+    }
     byId('save-markdown').addEventListener('click', async () => {
       // Website access reads pictures from other sites; downloads puts them in a folder. Declining still saves the page.
       await chrome.permissions.request({ permissions: ['downloads'], origins: ['http://*/*', 'https://*/*'] }).catch(() => false);

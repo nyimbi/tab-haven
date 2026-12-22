@@ -2,7 +2,7 @@
 
 | Field | Entry |
 |---|---|
-| Status | Plan, for approval before any code |
+| Status | Built (T1 to T5), 2026-12-23 |
 | Date | 2026-12-22 |
 | Decision | Add an opt-in feature that takes a YouTube video, asks the Gemini API for the models and repositories it names, and links each one to Hugging Face or GitHub |
 | Cost | One API call per video, cached 30 days; about USD 0.14 to 0.81 for a 30-minute video at Flash rates |
@@ -207,3 +207,13 @@ Papers and blog posts with an arXiv or vendor link; multi-video requests; transc
 * GitHub REST, search repositories: <https://docs.github.com/en/rest/search/search>
 
 Copies of the four pages that carried the facts above are archived under `sources/video-models/` (gitignored, on the publisher's machine), listed in `sources/INDEX.md`. The Hugging Face hub page renders by script and could not be archived as text; its endpoint was checked by hand and the search parameters used here (`search`, `limit`) are the ones the API takes.
+
+## What shipped, and where it differs from the plan
+
+* `video-links.js` holds every pure part: video ids, parsing the reply, matching an API answer, the request body, error codes and the resolution loop. It is loaded by the service worker, the library page and the popup, and tested in node with no browser.
+* `video.js` is the service-worker half and adds `videoExplain`, `videoGet` and `videoModels` to the features map.
+* The key, the chosen model and the optional GitHub token are all in `chrome.storage.local`. The plan put the model in `config` with `LOCAL_ONLY`; config only stores booleans, numbers and arrays, so a string would have been discarded by the sanitiser. Keeping all three secrets away from config is simpler and closes the sync risk without touching `keep.js`.
+* `library.js` renders the settings section; the key is written and never read back, so it cannot be shown again. The model list comes from the service worker, so the page never holds the key.
+* The library gained a `hashchange` listener: a same-tab link to `library.html#video` (as opposed to a new tab from the popup) previously left the view where it was.
+* The database moved to version 3 for the `videos` store; the existing upgrade path creates missing stores only.
+* Tests: twelve node checks over the helpers, including the GitHub stop-on-403 rule, and one browser check that walks the no-key, Settings link and not-a-video paths without any network call.

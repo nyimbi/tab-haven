@@ -166,6 +166,16 @@
       </div>
     </section>
 
+    <section class="panel" data-view="video" id="video" hidden>
+      <h2 class="table-title" id="video-title">Explain this video</h2>
+      <div class="inline-form">
+        <button id="video-run" class="btn btn-small">Run again</button>
+        <button id="video-copy" class="btn btn-small">Copy as Markdown</button>
+        <span class="muted" id="video-note" role="status"></span>
+      </div>
+      <ul class="rows" id="video-list"></ul>
+    </section>
+
     <section class="panel" data-view="settings" hidden>
       <h2 class="table-title">Auto-sleep</h2>
       <div class="inline-form">
@@ -187,6 +197,24 @@
 
       <h2 class="table-title">Tab colors</h2>
       <p><a href="color.html" target="_blank">Color tabs by address</a></p>
+      <h2 class="table-title">Explain this video</h2>
+      <p class="muted">On a YouTube page the popup offers <strong>Explain this video</strong>: Gemini reads the video, and Tab Haven links the models and repositories it names to Hugging Face and GitHub. The video address goes to Google and the names go to those two sites; nothing is sent until you click. The key is kept on this machine and never synced.</p>
+      <div class="inline-form">
+        <input class="text-input" id="video-key" type="password" autocomplete="off" placeholder="Gemini API key" aria-label="Gemini API key">
+        <button id="video-save" class="btn btn-small">Save key and list models</button>
+        <button id="video-forget" class="btn btn-small btn-danger">Forget key</button>
+        <span class="muted" id="video-status" role="status"></span>
+      </div>
+      <div class="inline-form">
+        <label class="muted" for="video-model">Model</label>
+        <select id="video-model" class="text-input"><option value="">No model chosen</option></select>
+      </div>
+      <div class="inline-form">
+        <input class="text-input" id="video-gh" type="password" autocomplete="off" placeholder="GitHub token (optional)" aria-label="GitHub token">
+        <button id="video-gh-save" class="btn btn-small">Save token</button>
+        <span class="muted">A token raises GitHub lookups from 10 a minute to 30; six names a video fits either way.</span>
+      </div>
+
       <h2 class="table-title">Helpers</h2>
       <div class="inline-form">
         <label class="check-label"><input type="checkbox" data-setting="nudgeEnabled"> Mark tabs that are already open elsewhere</label>
@@ -254,6 +282,7 @@
   <script src="ui.js"></script>
   <script src="linkcheck.js"></script>
   <script src="bookmarks-ui.js"></script>
+  <script src="video-links.js"></script>
   <script src="library-more.js"></script>
   <script src="library.js"></script>
   <!-- update:start --><script src="update-ui.js"></script><!-- update:end -->

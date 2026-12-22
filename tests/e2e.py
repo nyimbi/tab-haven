@@ -1650,6 +1650,34 @@ async def check_habits_and_sync(b: Browser, base: str) -> None:
 	await b.send({'type': 'setConfig', 'patch': {'syncEnabled': False}})
 
 
+async def check_explain_video(b: Browser, base: str) -> None:
+	page = await b.page('library.html#settings')
+	# A secret is typed into a password field and never shown again.
+	assert await page.get_attribute('#video-key', 'type') == 'password'
+	await page.wait_for_selector('#video-status:has-text("No key saved.")')
+	await page.evaluate("""async () => {
+		await chrome.storage.local.remove(['thGeminiKey', 'thGeminiModel', 'thGithubToken']);
+		await chrome.storage.local.set({thVideoUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=30s', thVideoTitle: 'AI news for the week'});
+	}""")
+	# A new tab lands on the video view, the way the popup opens it.
+	video = await b.page('library.html#video')
+	await video.wait_for_selector('#video-list li')
+	assert 'Add a Gemini API key in Settings first.' in await video.inner_text('#video-list'), await video.inner_text('#video-list')
+	assert 'AI news for the week' in await video.inner_text('#video-title')
+	# Nothing was asked of Google, and nothing was cached.
+	assert not await video.evaluate("() => THDB.all('videos')"), 'a video was cached without a key'
+	# The way to fix it is one click away.
+	await video.click('#video-list button[data-action="settings"]')
+	assert await video.evaluate("() => document.querySelector('[data-view=video]').hidden && !document.querySelector('[data-view=settings]').hidden")
+	# A page that is not a video is refused before any request too.
+	await page.evaluate("() => chrome.storage.local.set({thVideoUrl: 'https://example.com/article'})")
+	await video.goto(b.root + 'library.html#video')
+	await video.wait_for_selector('#video-list li')
+	assert 'This works on YouTube videos.' in await video.inner_text('#video-list'), await video.inner_text('#video-list')
+	await video.close()
+	await page.close()
+
+
 async def check_store_build(b: Browser, base: str) -> None:
 	import zipfile
 	out = subprocess.run(['node', 'tools/package.js'], cwd=SRC, check=True, capture_output=True, text=True).stdout.strip()
@@ -1742,7 +1770,7 @@ async def main() -> None:
 					checks = [functools.partial(check_groups_and_memory, memory=memory)]
 					if not memory:
 						checks += [check_archive, check_auto_archive_and_triage, check_notes_snooze_nudge_search,
-							check_text_snapshots_bookmarks_backup, check_mirror_and_organizer, check_links_and_topics, check_group_sorting, check_menus, check_page_markdown, check_page_pictures, check_hostile_pictures, check_add_to_group, check_layout, check_group_placing, check_merge_groups, check_archive_shortcut, check_tab_menu, check_no_page_lost, check_agent, check_review_fixes, check_tab_color, check_subgroups, check_group_ungrouped, check_tidy, check_organise, check_keeping, check_insights, check_open_list, check_habits_and_sync, check_store_build, check_pages, check_updates]
+							check_text_snapshots_bookmarks_backup, check_mirror_and_organizer, check_links_and_topics, check_group_sorting, check_menus, check_page_markdown, check_page_pictures, check_hostile_pictures, check_add_to_group, check_layout, check_group_placing, check_merge_groups, check_archive_shortcut, check_tab_menu, check_no_page_lost, check_agent, check_review_fixes, check_tab_color, check_subgroups, check_group_ungrouped, check_tidy, check_organise, check_keeping, check_insights, check_open_list, check_habits_and_sync, check_explain_video, check_store_build, check_pages, check_updates]
 					for check in checks:
 						await check(b, base)
 						print('ok', getattr(check, '__name__', 'groups_and_memory'), 'memory' if memory else '')

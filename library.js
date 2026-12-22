@@ -334,6 +334,7 @@
     });
     $('text-enabled').checked = config.textIndexEnabled;
     document.querySelectorAll('[data-grant]').forEach((el) => { el.checked = !!config[el.dataset.grant]; });
+    await videoSettings();
   }
   async function save(patch) {
     const r = await send({ type: 'setConfig', patch });
@@ -396,10 +397,66 @@
     $('keep-status').textContent = (await send({ type: 'backupNow' })).error || 'Saved to Downloads/tab-haven.';
   });
 
+  // ---------- explain this video ----------
+  // The key lives in storage.local, never in config, so sync and backups cannot carry it.
+  const VIDEO_ERRORS = {
+    'no-key': 'No key saved.',
+    'no-model': 'Choose a model first.',
+    'no-permission': 'Website access to Google, Hugging Face and GitHub is needed.',
+    key: 'Google rejected the key. Check it in Google AI Studio.',
+    quota: 'The key is over its quota. Try again later.',
+    network: 'Google could not be reached.',
+  };
+  async function videoSettings() {
+    const stored = await chrome.storage.local.get(['thGeminiKey', 'thGeminiModel', 'thGithubToken']);
+    const allowed = await chrome.permissions.contains({ origins: TH.VIDEO_ORIGINS }).catch(() => false);
+    $('video-status').textContent = !stored.thGeminiKey ? 'No key saved.' :
+      allowed ? 'Key saved on this machine.' : 'Key saved; website access not granted yet.';
+    const select = $('video-model');
+    if (stored.thGeminiModel && !Array.from(select.options).some((o) => o.value === stored.thGeminiModel)) {
+      select.add(new Option(stored.thGeminiModel, stored.thGeminiModel));
+    }
+    select.value = stored.thGeminiModel || '';
+    $('video-gh').placeholder = stored.thGithubToken ? 'GitHub token saved' : 'GitHub token (optional)';
+  }
+  $('video-save').addEventListener('click', async () => {
+    const key = $('video-key').value.trim();
+    if (!key) return void ($('video-status').textContent = 'Paste a key first.');
+    // The ask has to happen inside the click, before any other await.
+    if (!(await chrome.permissions.request({ origins: TH.VIDEO_ORIGINS }))) return void ($('video-status').textContent = VIDEO_ERRORS['no-permission']);
+    await chrome.storage.local.set({ thGeminiKey: key });
+    $('video-key').value = '';
+    $('video-status').textContent = 'Key saved. Asking Google which models it can use…';
+    const r = await send({ type: 'videoModels' });
+    if (r.error) return void ($('video-status').textContent = (VIDEO_ERRORS[r.error] || 'The key did not work.') + (r.message ? ' ' + r.message : ''));
+    const select = $('video-model');
+    const chosen = select.value;
+    select.innerHTML = '<option value="">Choose a model</option>' + (r.models || []).map((m) => '<option value="' + esc(m.id) + '">' + esc(m.id) + '</option>').join('');
+    if (chosen) select.value = chosen;
+    $('video-status').textContent = (r.models || []).length ? 'Pick a model for video answers.' : 'This key can use no model that reads video.';
+  });
+  $('video-model').addEventListener('change', async (e) => {
+    await chrome.storage.local.set({ thGeminiModel: e.target.value });
+    $('video-status').textContent = e.target.value ? 'Model saved.' : 'No model chosen.';
+  });
+  $('video-gh-save').addEventListener('click', async () => {
+    const token = $('video-gh').value.trim();
+    await chrome.storage.local.set({ thGithubToken: token });
+    $('video-gh').value = '';
+    $('video-gh').placeholder = token ? 'GitHub token saved' : 'GitHub token (optional)';
+    $('video-status').textContent = token ? 'GitHub token saved.' : 'GitHub token removed.';
+  });
+  $('video-forget').addEventListener('click', async () => {
+    await chrome.storage.local.remove(['thGeminiKey', 'thGeminiModel']);
+    $('video-model').innerHTML = '<option value="">No model chosen</option>';
+    $('video-status').textContent = 'Key and model forgotten.';
+  });
+
   // ---------- navigation ----------
   const LOADERS = { search: runSearch, archive: loadArchive, triage: loadTriage, snoozed: loadSnoozed, snapshots: loadSnapshots, bookmarks: () => window.BookmarkUI.load(), settings: loadSettings, ...window.LibraryViews };
   window.LibraryUI = {
     toast,
+    go: show,
     reload: () => show(view),
     showHits: (results) => {
       hits = results;
@@ -422,4 +479,5 @@
   $('q').value = new URLSearchParams(location.search).get('q') || '';
   syncGrants();
   show(location.hash.slice(1));
+  window.addEventListener('hashchange', () => show(location.hash.slice(1)));
 })();

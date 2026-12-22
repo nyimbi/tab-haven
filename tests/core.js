@@ -7,7 +7,7 @@ const path = require('path');
 const ctx = { console, URL, atob };
 ctx.globalThis = ctx;
 vm.createContext(ctx);
-for (const f of ['shared.js', 'core.js', 'insights.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), ctx);
+for (const f of ['shared.js', 'core.js', 'insights.js', 'video-links.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), ctx);
 const TH = ctx.TH;
 
 let pass = 0;
@@ -60,6 +60,44 @@ const ids = (list) => list.map((t) => t.id).join();
   ck('a model ranking is numbers to positions, in its order, out of range dropped', TH.parseRanking('4, 2, 2, 9', 5).join() === '3,1' && TH.parseRanking('NONE', 5).length === 0 && TH.parseRanking('', 5).length === 0);
   const three = ['a', 'b', 'c'].map((u) => ({ url: 'https://' + u + '.com/' }));
   ck('ranked pages come first, the rest keep their order', TH.reorder(three, [2, 0]).map((r) => r.url[8]).join('') === 'cab' && TH.reorder(three, []).map((r) => r.url[8]).join('') === 'abc');
+
+  // ---- explain this video ----
+  const vid = TH.videoId;
+  ck('every YouTube page shape gives the same id',
+    ['https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=30s', 'https://youtu.be/dQw4w9WgXcQ?si=x', 'https://m.youtube.com/watch?v=dQw4w9WgXcQ',
+      'https://music.youtube.com/watch?v=dQw4w9WgXcQ', 'https://www.youtube.com/shorts/dQw4w9WgXcQ', 'https://www.youtube.com/embed/dQw4w9WgXcQ',
+      'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ', 'https://www.youtube.com/live/dQw4w9WgXcQ'].every((u) => vid(u) === 'dQw4w9WgXcQ'));
+  ck('a channel, a search page or another site is not a video', !vid('https://www.youtube.com/@somechannel') && !vid('https://www.youtube.com/results?search_query=x') && !vid('https://example.com/watch?v=dQw4w9WgXcQ') && !vid('nonsense'));
+  const listed = TH.parseItems('Here you go:\n```json\n{"items":[{"name":"Gemma 3 27B","kind":"model","description":"Open weights, 27B"},{"name":"gemma-3-27b","kind":"nonsense","description":"dupe"},{"name":"Ollama","kind":"tool","description":"Runs locally"}]}\n```');
+  ck('items come out of a fenced reply, invalid kinds default and duplicates drop', listed.length === 2 && listed[0].name === 'Gemma 3 27B' && listed[1].kind === 'tool' && listed[0].kind === 'model');
+  ck('a reply that is not JSON gives no items', TH.parseItems('I could not find any models.').length === 0 && TH.parseItems('').length === 0);
+  const hf = (ids) => ids.map((id, i) => ({ modelId: id, downloads: (ids.length - i) * 100 }));
+  ck('an exact name wins and a prefix name is found',
+    TH.pickCandidate('gemma-3-27b-it', TH.hfRows(hf(['google/gemma-3-27b-it', 'x/gemma-3-27b-it-gguf']))).id === 'google/gemma-3-27b-it' &&
+    TH.pickCandidate('Gemma 3 27B', TH.hfRows(hf(['x/other', 'google/gemma-3-27b-it']))).id === 'google/gemma-3-27b-it');
+  ck('an ambiguous family name is flagged and a stranger name finds nothing',
+    TH.pickCandidate('Gemma 3', TH.hfRows(hf(['google/gemma-3-27b-it', 'google/gemma-3-12b-it']))).tie === true &&
+    TH.pickCandidate('Zebra Quantiser 9', TH.hfRows(hf(['google/gemma-3-27b-it']))) === null);
+  ck('a name and its repository merge, two different repositories do not',
+    TH.mergeItems([{ name: 'Ollama', hf: { id: 'a/ollama', url: 'u1' } }, { name: 'ollama', gh: { id: 'o/ollama', url: 'u2' } }]).length === 1 &&
+    TH.mergeItems([{ name: 'Nano', hf: { id: 'a/nano', url: 'u1' } }, { name: 'Nano', hf: { id: 'b/nano', url: 'u2' } }]).filter((r) => r.similar).length === 2);
+  ck('markdown links what was found and says when nothing was', TH.itemsMarkdown([{ name: 'Ollama', description: 'Runs locally', gh: { id: 'o/ollama', url: 'https://github.com/o/ollama' } }, { name: 'Gemma 3', description: '' }])
+    .includes('[o/ollama](https://github.com/o/ollama)') && TH.itemsMarkdown([{ name: 'Gemma 3', description: '' }]).includes('(no repository found)'));
+  const req = TH.videoRequest({ model: 'some-flash', id: 'dQw4w9WgXcQ', title: 'AI news' });
+  ck('the request names the model, the video and the schema', req.url.endsWith('/models/some-flash:generateContent') && req.body.contents[0].parts[0].file_data.file_uri.endsWith('v=dQw4w9WgXcQ') && !!req.body.generationConfig.responseJsonSchema && !!req.retryBody.generationConfig.response_schema);
+  ck('API errors become codes and a reply becomes text',
+    TH.readGemini({ error: { code: 401, message: 'bad key' } }).error === 'key' && TH.readGemini({ error: { code: 429 } }).error === 'quota' &&
+    TH.readGemini({ candidates: [{ content: { parts: [{ text: '{"items":[]}' }] } }] }).text === '{"items":[]}' && TH.readGemini({}).error === 'empty');
+  const calls = [];
+  const resolved = await TH.resolveAll([{ name: 'Ollama', kind: 'tool', description: 'x' }, { name: 'Unknown Thing', kind: 'model', description: 'y' }], {
+    sleep: async () => {},
+    hf: async (u) => { calls.push(u); return u.includes('Ollama') ? hf(['ollama/ollama']) : []; },
+    gh: async (u) => { calls.push(u); if (u.includes('Ollama')) return { items: [{ full_name: 'ollama/ollama', html_url: 'https://github.com/ollama/ollama', stargazers_count: 9 }] }; throw Object.assign(new Error('limited'), { status: 429 }); },
+  });
+  ck('a name is looked up on both hosts and an unknown one stays unresolved', resolved[0].hf.id === 'ollama/ollama' && resolved[0].gh.id === 'ollama/ollama' && !resolved[1].hf && !resolved[1].gh);
+  const ghCalls = [];
+  await TH.resolveAll([{ name: 'One Thing' }, { name: 'Two Thing' }], { sleep: async () => {}, hf: async () => [], gh: async () => { ghCalls.push(1); throw Object.assign(new Error('limited'), { status: 403 }); } });
+  ck('a GitHub rate limit stops further GitHub searches', ghCalls.length === 1);
   const back = TH.parseBackup(JSON.stringify({ app: 'tab-haven', version: 1, highlights: [{ url: 'https://a.com/', text: 'q' }, { url: 'javascript:1', text: 'x' }], projects: [{ name: 'P', windows: [{ tabs: [{ url: 'https://a.com/' }, { url: 'data:text/html,x' }] }] }] }));
   ck('a backup keeps highlights and projects, and drops unsafe addresses', back.highlights.length === 1 && back.projects[0].count === 1);
   const messages = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '_locales', 'en', 'messages.json'), 'utf8'));

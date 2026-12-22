@@ -174,6 +174,80 @@
     }
   });
 
+  // ---------- explain this video ----------
+  // The popup records the video it was opened on, then opens this view.
+  let video = { url: '', title: '', items: [] };
+  const videoRow = (it) => {
+    const links = [
+      it.hf && '<a href="' + esc(it.hf.url) + '" target="_blank" rel="noreferrer">Hugging Face: ' + esc(it.hf.id) + '</a>',
+      it.gh && '<a href="' + esc(it.gh.url) + '" target="_blank" rel="noreferrer">GitHub: ' + esc(it.gh.id) + '</a>',
+    ].filter(Boolean).join(' · ');
+    return '<li><div class="item-text">' + esc(it.name) + ' <span class="tag">' + esc(it.kind) + '</span>' +
+      (it.description ? '<small>' + esc(it.description) + '</small>' : '') +
+      '<small>' + (links || 'No repository found.') + '</small>' +
+      (it.guess ? '<small>Best guess: more than one repository matches the name.</small>' : '') +
+      (it.similar ? '<small>Another repository has a similar name.</small>' : '') +
+      '</div></li>';
+  };
+  const VIDEO_SAYS = {
+    'no-key': 'Add a Gemini API key in Settings first.',
+    'no-model': 'Choose a model in Settings first.',
+    'no-permission': 'Grant access to Google, Hugging Face and GitHub in Settings first.',
+    'not-video': 'This works on YouTube videos.',
+    key: 'Google rejected the key. Check it in Settings.',
+    quota: 'The key is over its quota. Try again later.',
+    network: 'Google could not be reached.',
+    empty: 'Nothing found in this video.',
+    request: 'Google could not read this video. It may be private, unlisted or still live.',
+    model: 'That model is not available to this key any more. Choose another in Settings.',
+    google: 'Google had a problem. Try again later.',
+  };
+  function showVideo(r) {
+    if (r.error) {
+      const needs = ['no-key', 'no-model', 'no-permission'].includes(r.error);
+      $('video-list').innerHTML = '<li class="muted">' + esc(VIDEO_SAYS[r.error] || ('Something went wrong: ' + r.error)) + (r.message ? ' ' + esc(r.message) : '') +
+        (needs ? ' <button class="btn btn-small" data-action="settings">Settings</button>' : '') + '</li>';
+      $('video-note').textContent = '';
+      return;
+    }
+    video.items = r.items || [];
+    $('video-list').innerHTML = video.items.map(videoRow).join('') || '<li class="muted">Nothing found in this video.</li>';
+    $('video-note').textContent = (video.items.length ? video.items.length + ' items, ' : '') +
+      (r.cached ? 'read on ' + new Date(r.at).toLocaleDateString() : 'just read') + (r.model ? ' with ' + r.model : '');
+  }
+  views.video = async () => {
+    const saved = await chrome.storage.local.get(['thVideoUrl', 'thVideoTitle']);
+    video = { url: saved.thVideoUrl || '', title: saved.thVideoTitle || '', items: [] };
+    $('video-title').textContent = video.title ? 'Explain this video: ' + video.title : 'Explain this video';
+    if (!video.url) {
+      $('video-list').innerHTML = '<li class="muted">Open a YouTube video, then choose Explain this video in the popup.</li>';
+      $('video-note').textContent = '';
+      return;
+    }
+    const cached = await send({ type: 'videoGet', url: video.url });
+    if (cached.items && cached.items.length) return showVideo(cached);
+    $('video-note').textContent = 'Reading the video…';
+    showVideo(await send({ type: 'videoExplain', url: video.url, title: video.title, force: false }));
+  };
+  $('video').addEventListener('click', (e) => {
+    const el = e.target.closest('[data-action]');
+    if (el && el.dataset.action === 'settings') window.LibraryUI.go('settings');
+  });
+  $('video-run').addEventListener('click', async () => {
+    if (!video.url) return;
+    $('video-note').textContent = 'Reading the video again…';
+    showVideo(await send({ type: 'videoExplain', url: video.url, title: video.title, force: true }));
+  });
+  $('video-copy').addEventListener('click', async () => {
+    if (!video.items.length) return window.LibraryUI.toast('Nothing to copy yet.');
+    try {
+      await navigator.clipboard.writeText(TH.itemsMarkdown(video.items, video.title));
+      window.LibraryUI.toast('Copied as Markdown.');
+    } catch (e) {
+      window.LibraryUI.toast('The clipboard was refused: ' + e.message);
+    }
+  });
+
   // ---------- insights ----------
   async function showInsights(measure) {
     const r = await send({ type: 'insights', measure });
