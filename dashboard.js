@@ -805,7 +805,7 @@
       const addTo = (value) => () => { target(); window.GroupUI.sync(); $('act-group').value = value; $('act-group').dispatchEvent(new Event('change')); };
       list.push({ name: 'Add to group: New group…', hint: on, run: addTo('new') });
       state.groups.forEach((g) => list.push({ name: 'Add to group: ' + (g.title || '(unnamed group)'), hint: 'window ' + state.windowNumbers.get(g.windowId), run: addTo(String(g.id)) }));
-      [['Archive', 'act-archive'], ['Sleep', 'act-sleep'], ['Close', 'act-close'], ['Add a note', 'act-note'], ['Export links', 'act-export'], ['Save pages as Markdown', 'act-pages'], ['Remove from group', 'act-ungroup']]
+      [['Archive', 'act-archive'], ['Sleep', 'act-sleep'], ['Close', 'act-close'], ['Add a note', 'act-note'], ['Export links', 'act-export'], ['Save pages as Markdown', 'act-pages'], ['Save pages to a folder', 'act-pages-folder'], ['Remove from group', 'act-ungroup']]
         .forEach(([name, id]) => list.push({ name, hint: on, run: () => { target(); press(id)(); } }));
       if (!$('act-merge').hidden) list.push({ name: 'Merge groups…', hint: on, run: press('act-merge') });
       list.push({ name: 'Clear selection', run: press('select-none') });
@@ -907,6 +907,16 @@
         UI.download(name, pages.map((p) => p.markdown).join('\n---\n\n'), 'text/markdown');
       }
       toast('Saved ' + pages.length + ' page(s).' + (failed.length ? ' Not saved: ' + failed.join('; ') : ''));
+    });
+    byId('act-pages-folder').addEventListener('click', async () => {
+      const picked = selectedTabs();
+      if (picked.length === 0) return toast('Select the tabs whose pages you want saved.');
+      // Asked straight from the click.
+      if (!(await chrome.permissions.request({ permissions: ['downloads'], origins: ['http://*/*', 'https://*/*'] })) &&
+        !(await chrome.permissions.contains({ origins: ['http://*/*', 'https://*/*'] }))) return toast('Saving pages needs access to websites.');
+      const r = await send({ type: 'savePages', tabIds: picked.map((t) => t.id) });
+      toast(r.error || ('Saved ' + r.saved + ' page(s) to ' + r.folder + '.' +
+        (r.failed && r.failed.length ? ' Not saved: ' + r.failed.map((f) => f.title).join('; ') : '')));
     });
     byId('act-export').addEventListener('click', () => { openTools(); window.ExportUI.open(state.selected.size ? 'selected' : 'all'); });
   }

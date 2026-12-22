@@ -21,6 +21,8 @@
   const ORIGINS_KEY = 'thAgentOrigins';
   const DEFAULT_ORIGINS = ['http://127.0.0.1:5111', 'http://localhost:5111'];
   const PAGE_OPS = new Set(['status', 'snapshot', 'act', 'list_sites', 'set_paused']);
+  // Saving is a write, not a read: the content comes from pages Thuon has already been allowed to read.
+  const SAVE_OPS = new Set(['save_page', 'save_video', 'save_pages', 'save_text']);
 
   async function readSites() {
     const data = await chrome.storage.local.get([SITES_KEY]);
@@ -79,8 +81,20 @@
   async function refusal(op, params, sender) {
     if (isOwn(sender)) return '';
     if (!(await isTrusted(sender))) return 'this page is not trusted to control the agent';
-    if (!PAGE_OPS.has(op) || (op === 'set_paused' && params.paused !== true)) return `${op} can only be done from Tab Haven's own pages`;
+    if ((!PAGE_OPS.has(op) && !SAVE_OPS.has(op)) || (op === 'set_paused' && params.paused !== true)) return `${op} can only be done from Tab Haven's own pages`;
     return '';
+  }
+
+  // The front tab, if the owner has allowed its site for the agent.
+  async function allowedActive() {
+    const tab = await activeTab();
+    const state = await siteState(originOf(tab.url));
+    return { tab, ...state };
+  }
+
+  async function noDownloads() {
+    return (await chrome.permissions.contains({ permissions: ['downloads'] }).catch(() => false)) ? '' :
+      'saving files needs the downloads permission; grant it from a page save in Tab Haven';
   }
 
   async function activeTab() {
@@ -163,7 +177,49 @@
       if (await isTrusted(sender)) await log({ origin: originOf(sender.url), op: msg.op, outcome: 'refused', error: refused });
       return { ok: false, error: refused };
     }
+    if (SAVE_OPS.has(msg.op) && (await isPaused())) return { ok: false, error: 'the agent is paused' };
     switch (msg.op) {
+      case 'save_page': {
+        const { tab, allowed, reason } = await allowedActive();
+        if (!allowed) return { ok: false, error: reason };
+        const missing = await noDownloads();
+        if (missing) return { ok: false, error: missing };
+        const page = await pageMarkdown(tab.id, '', true);
+        if (page.error) return { ok: false, error: page.error };
+        const file = await downloadText(page.filename, page.markdown);
+        await log({ origin: originOf(tab.url), op: 'save_page', outcome: 'ok' });
+        return { ok: true, file };
+      }
+      case 'save_video': {
+        const { tab, allowed, reason } = await allowedActive();
+        if (!allowed) return { ok: false, error: reason };
+        const missing = await noDownloads();
+        if (missing) return { ok: false, error: missing };
+        const r = await videoSave({ tabId: tab.id });
+        await log({ origin: originOf(tab.url), op: 'save_video', outcome: r.ok ? 'ok' : 'error', error: r.error || '' });
+        return r.ok ? { ok: true, file: r.file, via: r.via } : { ok: false, error: r.error, ...(r.message ? { message: r.message } : {}) };
+      }
+      case 'save_pages': {
+        const missing = await noDownloads();
+        if (missing) return { ok: false, error: missing };
+        const r = await savePages({ tabIds: params.tabIds || [], all: params.all === true });
+        await log({ origin: originOf(sender.url), op: 'save_pages', outcome: r.error ? 'error' : 'ok', error: r.error || '' });
+        return r.error ? { ok: false, error: r.error } : { ok: true, folder: r.folder, saved: r.saved, failed: (r.failed || []).map((f) => f.title) };
+      }
+      case 'save_text': {
+        const text = String(params.text || '');
+        if (!text.trim()) return { ok: false, error: 'nothing to save' };
+        const missing = await noDownloads();
+        if (missing) return { ok: false, error: missing };
+        const file = 'tab-haven/from-thuon/' + TH.safeName(params.name || 'notes', 60) + '.md';
+        try {
+          await downloadText(file, text);
+        } catch (e) {
+          return { ok: false, error: String((e && e.message) || e) };
+        }
+        await log({ origin: originOf(sender.url), op: 'save_text', outcome: 'ok' });
+        return { ok: true, file };
+      }
       case 'snapshot': return call('snapshot');
       case 'act': return call('act', params);
       case 'status': {

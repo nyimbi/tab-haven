@@ -72,6 +72,96 @@ async function videoExplain(m) {
   return { items: rows, at: rec.at, model, cached: false };
 }
 
+// Runs in the page's own world: reads the captions track the player advertises, else opens the
+// page's own transcript panel. Self-contained, because it is serialised and injected.
+async function grabTranscript() {
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const clean = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+  const stamp = (ms) => {
+    const s = Math.max(0, Math.floor(Number(ms || 0) / 1000));
+    return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+  };
+  try {
+    const player = window.ytInitialPlayerResponse || {};
+    const tracks = (((player.captions || {}).playerCaptionsTracklistRenderer || {}).captionTracks) || [];
+    const url = tracks[0] && tracks[0].baseUrl;
+    if (url) {
+      const res = await fetch(url + '&fmt=json3', { credentials: 'omit' });
+      if (res.ok) {
+        const data = await res.json().catch(() => null);
+        const lines = (((data || {}).events) || []).map((e) => ({
+          t: stamp(e.tStartMs),
+          text: clean((e.segs || []).map((s) => s.utf8 || '').join('')),
+        })).filter((l) => l.text);
+        if (lines.length) return { segments: lines, via: 'captions' };
+      }
+    }
+  } catch (e) {
+    // The panel below is the second attempt.
+  }
+  const panel = () => Array.from(document.querySelectorAll('ytd-transcript-segment-renderer')).map((el) => ({
+    t: clean((el.querySelector('.segment-timestamp') || {}).textContent),
+    text: clean((el.querySelector('.segment-text') || {}).textContent),
+  })).filter((s) => s.text);
+  let segments = panel();
+  if (!segments.length) {
+    const expander = document.querySelector('tp-yt-paper-button#expand');
+    if (expander) expander.click();
+    await sleep(300);
+    const opener = Array.from(document.querySelectorAll('button, tp-yt-paper-button'))
+      .find((b) => /transcript/i.test(b.getAttribute('aria-label') || '') || /^(show )?transcript$/i.test(clean(b.textContent)));
+    if (!opener) return { error: 'no-transcript' };
+    opener.click();
+    for (let i = 0; i < 24 && !segments.length; i += 1) {
+      await sleep(250);
+      segments = panel();
+    }
+  }
+  return segments.length ? { segments, via: 'panel' } : { error: 'no-transcript' };
+}
+
+async function extractTranscript(tabId) {
+  if (!(await chrome.permissions.contains({ origins: ['https://www.youtube.com/*'] }).catch(() => false))) {
+    return { error: 'no-youtube-permission' };
+  }
+  try {
+    const [frame] = await chrome.scripting.executeScript({ target: { tabId }, world: 'MAIN', func: grabTranscript });
+    const out = frame && frame.result;
+    return out && out.segments && out.segments.length ? out : { error: (out && out.error) || 'no-transcript' };
+  } catch (e) {
+    return { error: 'no-transcript' };
+  }
+}
+
+// A transcript when the page has one, else a Gemini summary of the video, written to Downloads.
+async function videoSave(m) {
+  const tabId = m && Number.isInteger(m.tabId) ? m.tabId : ((await chrome.tabs.query({ active: true, lastFocusedWindow: true }))[0] || {}).id;
+  if (!Number.isInteger(tabId)) return { error: 'no-tab' };
+  let tab;
+  try { tab = await chrome.tabs.get(tabId); } catch (e) { return { error: 'no-tab' }; }
+  const id = TH.videoId(tab.url);
+  if (!id) return { error: 'not-video' };
+  const got = await extractTranscript(tabId);
+  const segments = got.segments || null;
+  let summary = '';
+  let via = segments ? 'transcript' : '';
+  if (!segments) {
+    const { key, model } = await videoSecrets();
+    if (!key || !model || !(await videoPermission())) return { error: got.error || 'no-transcript' };
+    const out = await askGemini(TH.summaryRequest({ model, id, title: tab.title || '' }), key);
+    if (out.error) return { error: out.error, message: out.message || '' };
+    summary = out.text || '';
+    via = 'summary';
+  }
+  const file = 'tab-haven/video/' + TH.fileStamp(new Date()) + '-' + id + '-' + TH.safeName(tab.title || 'video', 40) + '.md';
+  try {
+    await downloadText(file, TH.notesMarkdown({ title: tab.title || 'Video', url: tab.url, at: Date.now(), segments, summary }));
+  } catch (e) {
+    return { error: String((e && e.message) || e) };
+  }
+  return { ok: true, file, via, lines: segments ? segments.length : 0 };
+}
+
 async function videoGet(m) {
   const id = TH.videoId(m && m.url);
   if (!id) return { error: 'not-video' };
@@ -107,4 +197,4 @@ async function videoModels() {
   }
 }
 
-Object.assign(FEATURES, { videoExplain, videoGet, videoModels });
+Object.assign(FEATURES, { videoExplain, videoGet, videoModels, videoSave });

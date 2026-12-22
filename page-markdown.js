@@ -281,7 +281,12 @@
     for (const c of location.href) hash = (hash * 33 + c.charCodeAt(0)) >>> 0;
     stamp = hash.toString(36);
     const body = release(tidy(convert(region, { trim: region === document.body })));
-    const head = '# ' + escapeText(title) + '\n\nSource: <' + location.href.replace(/>/g, '%3E') + '>\nSaved: ' + new Date().toISOString().slice(0, 10);
+    const now = new Date();
+    const two = (n) => String(n).padStart(2, '0');
+    const when = now.getFullYear() + '-' + two(now.getMonth() + 1) + '-' + two(now.getDate()) + ' ' + two(now.getHours()) + ':' + two(now.getMinutes());
+    const words = (region.innerText || '').trim().split(/\s+/).filter(Boolean).length;
+    const head = '# ' + escapeText(title) + '\n\nSource: <' + location.href.replace(/>/g, '%3E') + '>' +
+      '\nWebsite: ' + escapeText(location.hostname || location.protocol) + '\nSaved: ' + when + '\nWords: ' + words;
     const name = title.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'page';
     // A page that opens with its own title should not state it twice.
     const first = '# ' + escapeText(title);

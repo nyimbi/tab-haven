@@ -43,6 +43,7 @@ Removing the extension deletes what it stored. Files you exported, and bookmarks
 * Tab lists display each tab's icon from the address Chrome reports for it.
 * If you use the bookmark mirror or organizer and have Chrome sync switched on, Chrome syncs those bookmarks with your Google account under Google's privacy policy.
 * Exported files and copied lists go only where you put them.
+* Saving files: pages, pictures, screenshots, transcripts and summaries are written to your Downloads folder under `tab-haven/`. Saving a transcript reads the page's own captions and sends nothing. Saving a summary sends the video's address to Gemini as Explain this video does. Thuon may ask for a page, a set of pages, a video's notes or text it supplies to be saved; it receives the file path, never the page content. Each such call is recorded on the Agent page.
 * A copy loaded from the source code has a button that asks GitHub whether a newer version exists. The request includes the version you are running and nothing about your tabs. The Chrome Web Store version has no such button.
 
 Topic grouping, where available, uses the language model built into Chrome, which runs on your device.

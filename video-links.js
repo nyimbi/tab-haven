@@ -198,6 +198,44 @@
     };
   }
 
+  // A name that is safe as a single path segment, with no separators or leading dots.
+  const safeName = (s, max = 60) => String(s || '').normalize('NFKD').replace(/[^\p{L}\p{N}]+/gu, '-')
+    .replace(/^[-.]+|-+$/g, '').slice(0, max) || 'file';
+
+  // A stamp for folder and file names: 2026-12-23-1430, local time.
+  function fileStamp(date) {
+    const d = date instanceof Date ? date : new Date(date || Date.now());
+    const two = (n) => String(n).padStart(2, '0');
+    return d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()) + '-' + two(d.getHours()) + two(d.getMinutes());
+  }
+
+  // A summary request: prose, no schema, the same video by URL.
+  function summaryRequest(opts) {
+    const { model, id, title = '' } = opts;
+    const prompt = 'This video is an AI news item. The page title is ' + JSON.stringify(clean(title, 160)) + '.\n' +
+      'Summarise it in about 250 words, then list its main claims as short bullets. Say only what the video says.';
+    const contents = [{ parts: [{ file_data: { file_uri: 'https://www.youtube.com/watch?v=' + id } }, { text: prompt }] }];
+    return {
+      method: 'POST',
+      url: 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent',
+      body: { contents, generationConfig: { media_resolution: 'MEDIA_RESOLUTION_LOW' } },
+      retryBody: { contents },
+    };
+  }
+
+  // The saved notes for a video: where it came from, what Gemini said, what was actually said.
+  function notesMarkdown({ title, url, at, segments, summary }) {
+    const lines = ['# ' + clean(title, 160), '', 'Source: <' + String(url || '').replace(/>/g, '%3E') + '>',
+      'Saved: ' + new Date(at || Date.now()).toISOString().slice(0, 10), ''];
+    if (summary) lines.push('## Summary (Gemini\'s summary, not a transcript)', '', clean(summary, 8000), '');
+    if (segments && segments.length) {
+      lines.push('## Transcript', '');
+      for (const s of segments) lines.push((s.t ? '**' + clean(s.t, 20) + '** ' : '') + clean(s.text, 2000));
+      lines.push('');
+    }
+    return lines.join('\n');
+  }
+
   // What the API said, as text or as a code the view can explain.
   function readGemini(json) {
     if (!json || typeof json !== 'object') return { error: 'empty' };
@@ -257,5 +295,6 @@
   Object.assign(TH, {
     VIDEO_ORIGINS, KINDS, MAX_ITEMS, videoId, jsonIn, parseItems, nameTokens, normName,
     hfRows, ghRows, pickCandidate, mergeItems, itemsMarkdown, videoRequest, readGemini, resolveAll,
+    safeName, fileStamp, summaryRequest, notesMarkdown,
   });
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -98,6 +98,16 @@ const ids = (list) => list.map((t) => t.id).join();
   const ghCalls = [];
   await TH.resolveAll([{ name: 'One Thing' }, { name: 'Two Thing' }], { sleep: async () => {}, hf: async () => [], gh: async () => { ghCalls.push(1); throw Object.assign(new Error('limited'), { status: 403 }); } });
   ck('a GitHub rate limit stops further GitHub searches', ghCalls.length === 1);
+  ck('a file name keeps no path and no dots at the ends',
+    TH.safeName('../../etc/passwd') === 'etc-passwd' && TH.safeName('..hidden..') === 'hidden' && TH.safeName('') === 'file' && TH.safeName('a/b\\c') === 'a-b-c');
+  ck('a stamp reads as a date and time', TH.fileStamp(new Date(2026, 11, 23, 14, 5)) === '2026-12-23-1405');
+  const notes = TH.notesMarkdown({ title: 'Weekly AI', url: 'https://www.youtube.com/watch?v=x', at: new Date('2026-12-23T10:00:00'),
+    segments: [{ t: '00:12', text: 'A new model' }], summary: 'Gemini thinks so.' });
+  ck('notes carry the summary label and the timestamped transcript',
+    notes.includes("Gemini's summary, not a transcript") && notes.includes('**00:12** A new model') && notes.startsWith('# Weekly AI'));
+  ck('a summary-only note does not pretend to be a transcript', !TH.notesMarkdown({ title: 'T', url: 'u', summary: 'S' }).includes('## Transcript'));
+  const sreq = TH.summaryRequest({ model: 'some-flash', id: 'dQw4w9WgXcQ', title: 'AI news' });
+  ck('the summary request names the model and the video', sreq.url.endsWith('/models/some-flash:generateContent') && sreq.body.contents[0].parts[0].file_data.file_uri.endsWith('v=dQw4w9WgXcQ') && !sreq.body.generationConfig.responseJsonSchema);
   const back = TH.parseBackup(JSON.stringify({ app: 'tab-haven', version: 1, highlights: [{ url: 'https://a.com/', text: 'q' }, { url: 'javascript:1', text: 'x' }], projects: [{ name: 'P', windows: [{ tabs: [{ url: 'https://a.com/' }, { url: 'data:text/html,x' }] }] }] }));
   ck('a backup keeps highlights and projects, and drops unsafe addresses', back.highlights.length === 1 && back.projects[0].count === 1);
   const messages = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '_locales', 'en', 'messages.json'), 'utf8'));

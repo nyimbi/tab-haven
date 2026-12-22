@@ -183,6 +183,18 @@
     });
     byId('library').addEventListener('click', () => { chrome.tabs.create({ url: 'library.html' }); });
     if (window.TH.videoId(tab.url)) {
+      const saver = byId('save-transcript');
+      saver.hidden = false;
+      saver.addEventListener('click', async () => {
+        // The ask must happen inside the click.
+        await chrome.permissions.request({ origins: ['https://www.youtube.com/*'] }).catch(() => false);
+        els.meta.textContent = 'Saving…';
+        const r = await send({ type: 'videoSave', tabId: tab.id });
+        els.meta.textContent = r.ok ? (r.via === 'transcript' ? 'Saved the transcript to ' : 'Saved a Gemini summary to ') + r.file :
+          r.error === 'no-transcript' ? 'This video has no captions, and no Gemini key is set to summarise it.' :
+          r.error === 'no-youtube-permission' ? 'Saving a transcript needs access to YouTube for this site.' :
+          r.error === 'not-video' ? 'This works on YouTube videos.' : 'Not saved: ' + (r.message || r.error);
+      });
       const explain = byId('explain');
       explain.hidden = false;
       explain.addEventListener('click', async () => {
@@ -194,7 +206,7 @@
     byId('save-markdown').addEventListener('click', async () => {
       // Website access reads pictures from other sites; downloads puts them in a folder. Declining still saves the page.
       await chrome.permissions.request({ permissions: ['downloads'], origins: ['http://*/*', 'https://*/*'] }).catch(() => false);
-      const page = await send({ type: 'pageMarkdown', tabId: tab.id });
+      const page = await send({ type: 'pageMarkdown', tabId: tab.id, shot: true });
       if (page.error) {
         els.meta.textContent = page.error;
         return;

@@ -21,6 +21,7 @@ import tempfile
 import time
 import threading
 from pathlib import Path
+from urllib.parse import unquote
 
 from playwright.async_api import async_playwright
 
@@ -1690,6 +1691,45 @@ async def check_explain_video(b: Browser, base: str) -> None:
 	await page.close()
 
 
+def decode_download(entry: dict) -> str:
+	return unquote(entry['url'].split(',', 1)[1]) if entry.get('url', '').startswith('data:') else ''
+
+
+async def check_save_to_files(b: Browser, base: str) -> None:
+	one = await b.open(base + 'article.html')
+	two = await b.open(base + 'story.html')
+	out = await b.send({'type': 'savePages', 'tabIds': [one, two]})
+	assert out.get('saved') == 2 and not out.get('failed'), out
+	root = out['folder']
+	assert re.fullmatch(r'tab-haven/saved/\d{4}-\d\d-\d\d-\d{4}', root), root
+	await b.home.wait_for_timeout(1500)
+	# Playwright captures downloads, so the requested path is lost; the files are identified by content.
+	files = await b.worker.evaluate('async () => (await chrome.downloads.search({})).map(d => ({url: d.url, state: d.state}))')
+	markdowns = [decode_download(f) for f in files if f['url'].startswith('data:text/markdown')]
+	index_text = [m for m in markdowns if m.startswith('# Saved pages')][0]
+	assert 'Otters' in index_text and 'Story' in index_text, index_text
+	assert re.search(r'\(01-[^)]*Otters[^)]*\.md\)', index_text), index_text
+	body = [m for m in markdowns if m.startswith('# Otters') and 'Website: ' in m][0]
+	# The clipping says where it came from, when, and how much text it holds.
+	assert re.search(r'(?m)^Website: (127\.0\.0\.1|localhost)$', body) and re.search(r'Saved: \d{4}-\d\d-\d\d \d\d:\d\d', body) and 'Words: ' in body, body[:300]
+	# Pictures and the screenshot are addressed relative to the file, so the folder can move.
+	assert re.search(r'^\[img-[^\]]+\]: Otters-A-Field-Guide-images/[0-9a-f]{16}\.', body, re.M), body[-500:]
+	assert not re.search(r'\]: tab-haven/', body), body[-400:]
+	if '![Screenshot of the page][shot]' in body:
+		assert re.search(r'^\[shot\]: Otters-A-Field-Guide-images/[0-9a-f]{16}\.png', body, re.M), body[-300:]
+
+	# A page that is not a video cannot have its transcript saved.
+	refused = await b.send({'type': 'videoSave', 'tabId': one})
+	assert refused.get('error') == 'not-video', refused
+
+	# The agent may save text it supplies, but cannot choose where by naming a path.
+	r = await b.home.evaluate("() => chrome.runtime.sendMessage({type: 'TH_AGENT_CALL', op: 'save_text', params: {name: '../../etc/notes', text: 'hello from thuon'}})")
+	assert r.get('ok') and r['file'] == 'tab-haven/from-thuon/etc-notes.md', r
+	await b.home.wait_for_timeout(800)
+	saved = await b.worker.evaluate('async () => (await chrome.downloads.search({})).map(d => d.url)')
+	assert any('hello%20from%20thuon' in u or 'hello from thuon' in decode_download({'url': u}) for u in saved if u.startswith('data:text/markdown'))
+
+
 async def check_store_build(b: Browser, base: str) -> None:
 	import zipfile
 	out = subprocess.run(['node', 'tools/package.js'], cwd=SRC, check=True, capture_output=True, text=True).stdout.strip()
@@ -1782,7 +1822,7 @@ async def main() -> None:
 					checks = [functools.partial(check_groups_and_memory, memory=memory)]
 					if not memory:
 						checks += [check_archive, check_auto_archive_and_triage, check_notes_snooze_nudge_search,
-							check_text_snapshots_bookmarks_backup, check_mirror_and_organizer, check_links_and_topics, check_group_sorting, check_menus, check_page_markdown, check_page_pictures, check_hostile_pictures, check_add_to_group, check_layout, check_group_placing, check_merge_groups, check_archive_shortcut, check_tab_menu, check_no_page_lost, check_agent, check_review_fixes, check_tab_color, check_subgroups, check_group_ungrouped, check_tidy, check_organise, check_keeping, check_insights, check_open_list, check_habits_and_sync, check_explain_video, check_store_build, check_pages, check_updates]
+							check_text_snapshots_bookmarks_backup, check_mirror_and_organizer, check_links_and_topics, check_group_sorting, check_menus, check_page_markdown, check_page_pictures, check_hostile_pictures, check_add_to_group, check_layout, check_group_placing, check_merge_groups, check_archive_shortcut, check_tab_menu, check_no_page_lost, check_agent, check_review_fixes, check_tab_color, check_subgroups, check_group_ungrouped, check_tidy, check_organise, check_keeping, check_insights, check_open_list, check_habits_and_sync, check_explain_video, check_save_to_files, check_store_build, check_pages, check_updates]
 					for check in checks:
 						await check(b, base)
 						print('ok', getattr(check, '__name__', 'groups_and_memory'), 'memory' if memory else '')

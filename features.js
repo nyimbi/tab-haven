@@ -659,7 +659,7 @@ async function sortGroups(groupIds, how) {
 }
 
 // ---------- page to Markdown ----------
-async function pageMarkdown(tabId) {
+async function pageMarkdown(tabId, folder = '', shot = false) {
   const tab = await chrome.tabs.get(tabId);
   if (tab.discarded) return { error: 'That tab is asleep. Open it first.' };
   if (!TH.isArchivable(TH.tabUrl(tab))) return { error: 'Chrome does not allow reading this page.' };
@@ -667,7 +667,7 @@ async function pageMarkdown(tabId) {
     await chrome.scripting.executeScript({ target: { tabId }, files: ['page-markdown.js'] });
     const [frame] = await chrome.scripting.executeScript({ target: { tabId }, func: () => globalThis.thPageMarkdown() });
     const page = frame && frame.result;
-    return page ? withPictures(page, tabId) : { error: 'The page returned nothing.' };
+    return page ? withPictures(page, tabId, folder, shot) : { error: 'The page returned nothing.' };
   } catch (e) {
     return { error: String((e && e.message) || e) };
   }
@@ -706,8 +706,26 @@ async function filePicture(data, folder) {
   }
 }
 
+async function captureShot(tabId) {
+  if (!(chrome.tabs && chrome.tabs.captureVisibleTab)) return '';
+  let tab;
+  try { tab = await chrome.tabs.get(tabId); } catch (e) { return ''; }
+  const [before] = await chrome.tabs.query({ active: true, windowId: tab.windowId });
+  try {
+    if (!before || before.id !== tabId) {
+      await chrome.tabs.update(tabId, { active: true });
+      await new Promise((r) => setTimeout(r, 350));
+    }
+    return await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'png' });
+  } catch (e) {
+    return '';
+  } finally {
+    if (before && before.id !== tabId) await chrome.tabs.update(before.id, { active: true }).catch(() => {});
+  }
+}
+
 // Puts each picture under its label: a file in the page's folder, else its data, else its address.
-async function withPictures({ images, extra, limit, budget, total, ...page }, tabId) {
+async function withPictures({ images, extra, limit, budget, total, ...page }, tabId, folder = '', shot = false) {
   const missing = images.filter((i) => !i.data);
   const fetched = [];
   for (let n = 0; n < missing.length; n += 6) {
@@ -727,12 +745,30 @@ async function withPictures({ images, extra, limit, budget, total, ...page }, ta
     });
     drawings.forEach((item, n) => { item.data = (frame && frame.result && frame.result[n]) || ''; });
   }
-  const folder = page.filename.replace(/\.md$/, '') + '-images';
+  // A picture of the page as it looked. It has to be the visible tab, so it is raised and put back.
+  let shotPath = '';
+  if (shot) {
+    const data = await captureShot(tabId);
+    if (data) {
+      const imagesDir0 = page.filename.replace(/\.md$/, '') + '-images';
+      shotPath = await filePicture(data, folder ? folder + '/' + imagesDir0 : imagesDir0);
+    }
+  }
+  const imagesDir = page.filename.replace(/\.md$/, '') + '-images';
+  const downloadDir = folder ? folder + '/' + imagesDir : imagesDir;
   // One at a time: each is a download.
   const places = [];
-  for (const i of images) places.push((await filePicture(i.data, folder)) || i.data || i.url || '#not-saved');
+  for (const i of images) places.push((await filePicture(i.data, downloadDir)) || i.data || i.url || '#not-saved');
+  if (shotPath) {
+    const cut = page.markdown.indexOf('\n\n');
+    page.markdown = page.markdown.slice(0, cut) + '\n\n![Screenshot of the page][shot]' + page.markdown.slice(cut);
+    images.push({ label: 'shot' });
+    places.push(shotPath);
+  }
   if (extra) page.markdown += '\n*' + extra + ' more pictures were not saved.*\n';
-  const definitions = images.map((i, n) => '[' + i.label + ']: ' + places[n]).join('\n');
+  // Inside a saved folder the link is relative to the document; at the root the path is the link.
+  const links = places.map((p) => (folder && p.startsWith(folder + '/')) ? p.slice(folder.length + 1) : p);
+  const definitions = images.length ? images.map((i, n) => '[' + i.label + ']: ' + links[n]).join('\n') : '';
   return definitions ? { ...page, markdown: page.markdown + '\n' + definitions + '\n' } : page;
 }
 
@@ -914,13 +950,61 @@ function restoreGroups(previous) {
   });
 }
 
+// Text as a download from the worker: a data URL, capped, so a huge page is refused rather than lost.
+const DOWNLOAD_TEXT_LIMIT = 1_500_000;
+async function downloadText(name, text, mime = 'text/markdown') {
+  const body = String(text || '');
+  if (body.length > DOWNLOAD_TEXT_LIMIT) throw new Error('That is too large to save as one file (over 1.5 MB).');
+  if (!chrome.downloads) throw new Error('Downloads are not available.');
+  await chrome.downloads.download({ url: 'data:' + mime + ';charset=utf-8,' + encodeURIComponent(body), filename: name, conflictAction: 'uniquify', saveAs: false });
+  return name;
+}
+
+// One folder per run: a file and an image folder per page, plus an index.
+async function savePages(m) {
+  const ids = new Set((m.tabIds || []).filter((n) => Number.isInteger(n)));
+  const tabs = (await chrome.tabs.query({ windowType: 'normal' })).filter((t) => (m.all ? TH.isArchivable(TH.tabUrl(t)) : ids.has(t.id)));
+  if (!tabs.length) return { error: 'Nothing selected.' };
+  if (tabs.length > 50) return { error: 'At most 50 tabs at a time.' };
+  const root = 'tab-haven/saved/' + TH.fileStamp(new Date());
+  // A screenshot raises each tab in turn; that is fine for a handful, not for fifty.
+  const shots = m.shots !== false && tabs.length <= 12;
+  const rows = [];
+  const failed = [];
+  for (const [n, tab] of tabs.entries()) {
+    if (!TH.isArchivable(TH.tabUrl(tab))) {
+      failed.push({ title: tab.title || tab.url, error: 'Chrome does not allow reading this page.' });
+      continue;
+    }
+    const dir = root + '/' + String(n + 1).padStart(2, '0') + '-' + TH.safeName(tab.title || TH.getDomain(TH.tabUrl(tab)), 40);
+    const page = await pageMarkdown(tab.id, dir, shots);
+    if (page.error) {
+      failed.push({ title: tab.title || tab.url, error: page.error });
+      continue;
+    }
+    try {
+      const file = dir + '/' + page.filename;
+      await downloadText(file, page.markdown);
+      rows.push({ title: page.title, url: page.url, file });
+    } catch (e) {
+      failed.push({ title: tab.title || tab.url, error: String((e && e.message) || e) });
+    }
+  }
+  if (!rows.length) return { error: failed.length ? 'Nothing was saved: ' + failed.map((f) => f.error).join('; ') : 'Nothing to save.', failed };
+  const index = '# Saved pages, ' + new Date().toISOString().slice(0, 10) + (shots ? '' : ' (no screenshots: too many tabs at once)') + '\n\n' +
+    rows.map((r) => '- [' + r.title.replace(/[[\]]/g, '') + '](' + encodeURI(r.file.slice(root.length + 1)) + ') - ' + r.url).join('\n') + '\n';
+  await downloadText(root + '/index.md', index);
+  return { folder: root, saved: rows.length, failed };
+}
+
 const FEATURES = {
   placeGroups: (m) => placeGroups(m.where === 'last' ? 'last' : 'first'),
   restoreGroups: (m) => restoreGroups(m.previous),
   addToGroup: (m) => addToGroup(m),
   mergeGroups: (m) => mergeGroups(m),
   undoAddToGroup: (m) => undoAddToGroup(m.previous),
-  pageMarkdown: (m) => pageMarkdown(m.tabId),
+  pageMarkdown: (m) => pageMarkdown(m.tabId, '', m.shot === true),
+  savePages: (m) => savePages(m),
   sortGroups: (m) => sortGroups(m.groupIds, m.how),
   restoreOrder: (m) => arrangeGroups((m.previous || []).map((p) => ({ groupId: p.groupId, order: () => p.tabIds }))),
   groupExplicit: (m) => groupExplicit(m.groups),
