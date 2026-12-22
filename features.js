@@ -141,6 +141,7 @@ async function joinGroup(tab, row, made) {
   const groups = await chrome.tabGroups.query({ windowId: tab.windowId });
   const slot = tab.windowId + ' ' + (key || color);
   const found = title ? groups.find((g) => g.title === title && (!color || g.color === color)) : groups.find((g) => g.id === made.get(slot));
+  ourGrouping(tab.id);
   if (found) await chrome.tabs.group({ tabIds: [tab.id], groupId: found.id });
   else {
     const groupId = await createGroup(tab.windowId, [tab.id], title || '');
@@ -244,12 +245,18 @@ function setNote(url, note) {
     if (!TH.isArchivable(url)) return { error: 'Notes need a web or file page.' };
     const key = TH.urlKey(url);
     const text = String(note || '').trim().slice(0, 2000);
-    if (text) await DB.put('notes', { key, url, note: text });
-    else await DB.delMany('notes', [key]);
+    const { thNoteGone = {} } = await chrome.storage.local.get('thNoteGone');
+    delete thNoteGone[key];
+    if (text) await DB.put('notes', { key, url, note: text, at: Date.now() });
+    else {
+      await DB.delMany('notes', [key]);
+      thNoteGone[key] = Date.now();
+    }
+    await chrome.storage.local.set({ thNoteGone });
     const archived = (await DB.all('archive')).filter((e) => e.key === key);
     await DB.putMany('archive', archived.map((e) => ({ ...e, note: text })));
     dirty();
-    syncPush().catch(console.error);
+    syncSoon();
     return { ok: true };
   });
 }
@@ -390,7 +397,7 @@ function updateBadges(changedTabId) {
     for (const key of keys.values()) if (key) counts.set(key, (counts.get(key) || 0) + 1);
     for (const id of check) {
       const dup = byId.has(id) && counts.get(keys.get(id)) > 1;
-      if (byId.has(id)) await chrome.action.setBadgeText({ tabId: id, text: dup ? 'dup' : '' }).catch(() => {});
+      if (byId.has(id)) await chrome.action.setBadgeText({ tabId: id, ...(dup && { text: 'dup' }) }).catch(() => {});
       if (dup) badged.add(id);
       else badged.delete(id);
     }
@@ -429,7 +436,9 @@ async function indexTab(tabId) {
   await dataQueue(async () => {
     // The switch may have been turned off while the page was being read.
     if (!(await readConfig()).textIndexEnabled) return;
-    await DB.put('pages', { key: TH.urlKey(url), url, title: tab.title || url, text: frame.result, at: Date.now() });
+    const key = TH.urlKey(url);
+    const keep = !!((await DB.get('pages', key)) || {}).keep;
+    await DB.put('pages', { key, url, title: tab.title || url, text: frame.result, at: Date.now(), keep });
     dirty();
   });
   return true;
@@ -621,6 +630,7 @@ async function arrangeGroup(groupId, order) {
   for (const [i, id] of target.entries()) await chrome.tabs.move(id, { index: start + i });
   // Put back any tab that Chrome dropped from the group while moving it.
   const lost = (await Promise.all(target.map((id) => chrome.tabs.get(id)))).filter((t) => t.groupId !== groupId).map((t) => t.id);
+  ourGrouping(lost);
   if (lost.length) await chrome.tabs.group({ groupId, tabIds: lost });
   return { groupId, tabIds: before };
 }
@@ -766,6 +776,7 @@ function addToGroup(msg) {
       buckets.get(key).push(t);
     }
     let grouped = 0;
+    if (msg.auto) ourGrouping(tabs.map((t) => t.id));
     for (const [dest, members] of buckets) {
       for (const t of members) if (t.windowId !== dest) await chrome.tabs.move(t.id, { windowId: dest, index: -1 });
       const ids = members.map((t) => t.id);
@@ -791,13 +802,14 @@ async function mergeGroups(msg) {
   const sources = new Set((msg.groupIds || []).filter((id) => id !== msg.intoId));
   const tabIds = (await chrome.tabs.query({ windowType: 'normal' })).filter((t) => sources.has(t.groupId)).map((t) => t.id);
   if (tabIds.length === 0) return { error: 'Choose at least two groups to merge.' };
-  const r = await addToGroup({ tabIds, groupId: msg.intoId });
+  const r = await addToGroup({ tabIds, groupId: msg.intoId, auto: true });
   return r.error ? r : { ...r, merged: sources.size + 1 };
 }
 
 // Puts each tab back in its window, position and group.
 function undoAddToGroup(previous) {
   return enqueueRuleWork(async () => {
+    ourGrouping((previous || []).map((r) => r.id));
     const rows = [];
     for (const row of previous || []) {
       const tab = await chrome.tabs.get(row.id).catch(() => null);

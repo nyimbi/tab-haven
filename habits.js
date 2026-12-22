@@ -108,6 +108,7 @@ async function openProject(id) {
 // ---------- rules from habit ----------
 function learnGrouping(tabId) {
   return habitQueue(async () => {
+    if (groupedByUs.delete(tabId)) return;
     const tab = await chrome.tabs.get(tabId).catch(() => null);
     if (!tab || tab.incognito || tab.groupId === -1) return;
     const group = await chrome.tabGroups.get(tab.groupId).catch(() => null);
@@ -149,7 +150,7 @@ async function groupByDate(windowId, tabIds) {
   let ok = buckets.size > 0;
   for (const [name, ids] of buckets) {
     const found = groups.find((g) => g.title === name);
-    const r = await addToGroup(found ? { tabIds: ids, groupId: found.id } : { tabIds: ids, name, windowId });
+    const r = await addToGroup({ ...(found ? { tabIds: ids, groupId: found.id } : { tabIds: ids, name, windowId }), auto: true });
     ok = ok && !r.error;
   }
   return ok;
@@ -185,10 +186,17 @@ async function sleepCollapsed(now) {
 }
 
 // ---------- recent bulk actions ----------
+// Tab, window and group ids mean something else after a restart.
+async function liveHistory() {
+  const [{ thHistory = [] }, session] = await Promise.all([chrome.storage.local.get('thHistory'), sessionStart()]);
+  return thHistory.filter((h) => h.undo.type !== 'undoAddToGroup' || h.session === session);
+}
+
 function logAction(label, undo) {
   return habitQueue(async () => {
+    const session = await sessionStart();
     const { thHistory = [] } = await chrome.storage.local.get('thHistory');
-    await chrome.storage.local.set({ thHistory: [{ id: newId('h'), at: Date.now(), label, undo }, ...thHistory].slice(0, 30) });
+    await chrome.storage.local.set({ thHistory: [{ id: newId('h'), at: Date.now(), session, label, undo }, ...thHistory].slice(0, 30) });
   });
 }
 
@@ -210,8 +218,7 @@ async function reopen(rows) {
 }
 
 async function undoAction(id) {
-  const { thHistory = [] } = await chrome.storage.local.get('thHistory');
-  const entry = thHistory.find((h) => h.id === id);
+  const entry = (await liveHistory()).find((h) => h.id === id);
   if (!entry) return { error: 'That action is no longer listed.' };
   const result = entry.undo.type === 'reopen' ? await reopen(entry.undo.rows) : await FEATURES[entry.undo.type](entry.undo);
   if (result && result.error) return result;
@@ -256,7 +263,7 @@ Object.assign(FEATURES, {
   acceptRule: (m) => acceptRule(m.domain, m.group),
   windowList: () => windowList(),
   sleepCollapsed: (m) => sleepCollapsed(m.now || Date.now()),
-  history: async () => ({ items: ((await chrome.storage.local.get('thHistory')).thHistory || []).map(({ id, at, label }) => ({ id, at, label })) }),
+  history: async () => ({ items: (await liveHistory()).map(({ id, at, label }) => ({ id, at, label })) }),
   undoAction: (m) => undoAction(m.id),
   tidy: () => tidyReport(),
   budget: async () => ({ excess: (await budgetExcess()).length }),
@@ -266,12 +273,11 @@ Object.assign(FEATURES, {
 });
 
 chrome.tabs.onCreated.addListener((tab) => {
-  if (tab.openerTabId != null && tab.pendingUrl && !tab.incognito) recordTrail(tab.id, tab.pendingUrl, tab.openerTabId).catch(console.error);
   updateBudgetBadge().catch(console.error);
   if (!tab.incognito) countOpened().catch(console.error);
 });
 chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
-  const url = change.url || (change.status === 'complete' && tab.url);
+  const url = change.status === 'complete' && tab.url;
   if (url && tab.openerTabId != null && !tab.incognito) recordTrail(tabId, url, tab.openerTabId).catch(console.error);
 });
 chrome.tabs.onRemoved.addListener(() => { updateBudgetBadge().catch(console.error); });

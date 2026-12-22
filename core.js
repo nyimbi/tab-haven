@@ -116,7 +116,7 @@
   }
 
   // ---------- unified search ----------
-  const SOURCE_RANK = { open: 0, highlight: 0.5, archive: 1, snoozed: 2, bookmark: 3, history: 4 };
+  const SOURCE_RANK = { open: 0, highlight: 2.5, archive: 1, snoozed: 2, bookmark: 3, history: 4 };
 
   function snippet(text, term) {
     const i = text.toLowerCase().indexOf(term);
@@ -153,7 +153,9 @@
       const keep = SOURCE_RANK[result.source] < SOURCE_RANK[prior.source] ? result : prior;
       keep.score = Math.max(result.score, prior.score);
       keep.snippet = result.snippet || prior.snippet;
-      keep.note = result.note || prior.note;
+      // A highlighted passage must not stand in for the user's own note.
+      const own = [result, prior].find((r) => r.source !== 'highlight' && r.note);
+      keep.note = own ? own.note : result.note || prior.note;
       keep.sources = Array.from(new Set(prior.sources.concat(result.sources)));
       best.set(key, keep);
     }
@@ -258,7 +260,7 @@
         firstSeen: num(r.firstSeen), lastUsed: num(r.lastUsed), archivedAt: num(r.archivedAt),
         reason: str(r.reason) || 'manual', batchId: str(r.batchId) || 'import'
       })),
-      notes: rows(data.notes).map((r) => ({ key: urlKey(r.url), url: r.url, note: str(r.note) })).filter((n) => n.note),
+      notes: rows(data.notes).map((r) => ({ key: urlKey(r.url), url: r.url, note: str(r.note), at: num(r.at) })).filter((n) => n.note),
       highlights: rows(data.highlights).map((r, i) => ({ id: str(r.id) || 'import-h' + i, url: r.url, title: str(r.title) || r.url, text: str(r.text), at: num(r.at) })).filter((h) => h.text),
       projects: (Array.isArray(data.projects) ? data.projects : []).filter((p) => p && Array.isArray(p.windows)).map((p, i) => {
         const windows = p.windows.map((w) => ({ tabs: rows(w && w.tabs).map((t) => ({ url: t.url, title: str(t.title) || t.url, pinned: !!t.pinned, groupTitle: str(t.groupTitle), groupColor: str(t.groupColor), groupKey: str(t.groupKey) })) }));

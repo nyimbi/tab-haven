@@ -220,7 +220,7 @@
   const url = tab && (tab.url || tab.pendingUrl);
   why.hidden = !url || tab.incognito || !window.TH.isArchivable(url);
   if (!why.hidden) why.value = (await chrome.runtime.sendMessage({ type: 'getNote', url })).note;
-  why.addEventListener('change', () => chrome.runtime.sendMessage({ type: 'setNote', url, note: why.value }));
+  why.addEventListener('input', () => chrome.runtime.sendMessage({ type: 'setNote', url, note: why.value }));
   const over = async () => {
     const { excess } = await chrome.runtime.sendMessage({ type: 'budget' });
     document.getElementById('over').hidden = !excess;

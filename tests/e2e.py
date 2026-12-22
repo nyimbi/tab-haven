@@ -1593,6 +1593,63 @@ async def check_open_list(b: Browser, base: str) -> None:
 	await page.close()
 
 
+async def check_habits_and_sync(b: Browser, base: str) -> None:
+	ev = b.worker.evaluate
+	# The budget count survives a page loading in the tab.
+	await b.send({'type': 'setConfig', 'patch': {'tabBudgetEnabled': True, 'tabBudget': 1}})
+	for n in range(3):
+		await b.open(f'{base}story.html?badge={n}')
+	tab = await b.open(base + 'story.html?badge=last')
+	await b.home.wait_for_timeout(1500)
+	badge = await ev('async i => chrome.action.getBadgeText({tabId: i})', tab)
+	assert badge.startswith('+'), repr(badge)
+	await b.send({'type': 'setConfig', 'patch': {'tabBudgetEnabled': False}})
+
+	# Snooze from Triage.
+	before = len(await b.db('snoozed'))
+	page = await b.page('library.html#triage')
+	await page.wait_for_selector('#triage-card h2')
+	await page.keyboard.press('s')
+	await b.home.wait_for_timeout(1500)
+	assert len(await b.db('snoozed')) == before + 1, 'triage snooze'
+	await page.close()
+
+	# Grouping the extension does itself teaches no rule.
+	await ev('() => chrome.storage.local.remove("thHabits")')
+	ids = [await b.open(f'{base}story.html?h{n}') for n in range(3)]
+	await b.send({'type': 'addToGroup', 'tabIds': ids, 'name': 'Machine', 'auto': True})
+	await b.home.wait_for_timeout(5000)
+	assert not await ev('async () => (await chrome.storage.local.get("thHabits")).thHabits'), 'own grouping was learned'
+
+	# A grouping from an earlier browser session cannot be undone by its old ids.
+	assert any(h['label'] == 'Grouped 3 tabs' for h in (await b.send({'type': 'history'}))['items'])
+	await ev('() => chrome.storage.session.set({thSessionStart: Date.now() + 7200000})')
+	assert not any(h['label'].startswith('Grouped') for h in (await b.send({'type': 'history'}))['items'])
+
+	# A deleted note stays deleted through sync, and a newer edit from elsewhere arrives.
+	url = base + 'story.html?r9'
+	await b.send({'type': 'setNote', 'url': url, 'note': 'first'})
+	await b.send({'type': 'setConfig', 'patch': {'syncEnabled': True}})
+	await b.home.wait_for_timeout(1500)
+	read = 'async () => { const s = await chrome.storage.sync.get(null); let t = ""; for (let i = 0; s["thSync" + i] !== undefined; i++) t += s["thSync" + i]; return t }'
+	write = 'async t => { const c = {}; for (let i = 0; i * 1300 < t.length; i++) c["thSync" + i] = t.slice(i * 1300, (i + 1) * 1300); await chrome.storage.sync.set(c) }'
+	old = json.loads(await ev(read))
+	await b.send({'type': 'setNote', 'url': url, 'note': ''})
+	await b.home.wait_for_timeout(4500)
+	old['config']['triageSize'] = 11  # anything that makes the body differ
+	await ev(write, json.dumps(old))
+	await b.home.wait_for_timeout(2000)
+	assert not any(n['url'] == url for n in await b.db('notes')), 'a deleted note came back'
+	assert not any(n['url'] == url for n in json.loads(await ev(read))['notes']), 'the deletion was not sent back'
+	newer = json.loads(await ev(read))
+	note = next(n for n in old['notes'] if n['url'] == url)
+	newer['notes'].append(note | {'note': 'edited elsewhere', 'at': note['at'] + 10 ** 7})
+	await ev(write, json.dumps(newer))
+	await b.home.wait_for_timeout(2000)
+	assert any(n['url'] == url and n['note'] == 'edited elsewhere' for n in await b.db('notes')), 'newer edit not taken'
+	await b.send({'type': 'setConfig', 'patch': {'syncEnabled': False}})
+
+
 async def check_store_build(b: Browser, base: str) -> None:
 	import zipfile
 	out = subprocess.run(['node', 'tools/package.js'], cwd=SRC, check=True, capture_output=True, text=True).stdout.strip()
@@ -1685,7 +1742,7 @@ async def main() -> None:
 					checks = [functools.partial(check_groups_and_memory, memory=memory)]
 					if not memory:
 						checks += [check_archive, check_auto_archive_and_triage, check_notes_snooze_nudge_search,
-							check_text_snapshots_bookmarks_backup, check_mirror_and_organizer, check_links_and_topics, check_group_sorting, check_menus, check_page_markdown, check_page_pictures, check_hostile_pictures, check_add_to_group, check_layout, check_group_placing, check_merge_groups, check_archive_shortcut, check_tab_menu, check_no_page_lost, check_agent, check_review_fixes, check_tab_color, check_subgroups, check_group_ungrouped, check_tidy, check_organise, check_keeping, check_insights, check_open_list, check_store_build, check_pages, check_updates]
+							check_text_snapshots_bookmarks_backup, check_mirror_and_organizer, check_links_and_topics, check_group_sorting, check_menus, check_page_markdown, check_page_pictures, check_hostile_pictures, check_add_to_group, check_layout, check_group_placing, check_merge_groups, check_archive_shortcut, check_tab_menu, check_no_page_lost, check_agent, check_review_fixes, check_tab_color, check_subgroups, check_group_ungrouped, check_tidy, check_organise, check_keeping, check_insights, check_open_list, check_habits_and_sync, check_store_build, check_pages, check_updates]
 					for check in checks:
 						await check(b, base)
 						print('ok', getattr(check, '__name__', 'groups_and_memory'), 'memory' if memory else '')

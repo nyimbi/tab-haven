@@ -181,7 +181,7 @@
         step.batchId = r.batchId;
       }
       if (action === 'snooze') {
-        const r = await send({ type: 'snoozeTabs', tabIds: [t.id], wakeAt: TH.snoozeTime('nextweek', Date.now()) });
+        const r = await send({ type: 'snoozeTabs', tabIds: [t.id], wakeAt: TH.snoozeTime('week', Date.now()) });
         if (!r.snoozed) return void toast('That tab could not be snoozed.');
       }
       done.push(step);

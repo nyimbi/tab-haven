@@ -31,7 +31,7 @@ Removing the extension deletes what it stored. Files you exported, and bookmarks
 
 ## What leaves your device
 
-* Settings and notes sync: off unless you switch it on. It sends your settings, rules and notes, with the notes' page addresses, through Chrome sync to your Google account under Google's privacy policy.
+* Settings and notes sync: off unless you switch it on. It sends your settings, rules, and notes, with the addresses of the pages they belong to (including pages whose note you deleted), through Chrome sync to your Google account under Google's privacy policy.
 * Reading list: tabs you send there are kept by Chrome, and sync if Chrome sync is on.
 * Weekly backup: off unless you switch it on. It writes a file to your Downloads folder.
 * Search by meaning: your query goes to the language model built into Chrome, which runs on your device.

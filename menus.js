@@ -21,7 +21,7 @@ async function flash(tabId, ok) {
   if (!(await chrome.tabs.get(tabId).catch(() => null))) return;
   await chrome.action.setBadgeText({ tabId, text: ok ? 'ok' : 'no' });
   setTimeout(() => {
-    chrome.action.setBadgeText({ tabId, text: '' }).then(() => updateBadges(tabId)).catch(() => {});
+    chrome.action.setBadgeText({ tabId }).then(() => updateBadges(tabId)).catch(() => {});
   }, FLASH_MS);
 }
 
@@ -127,7 +127,7 @@ async function groupSite(tab) {
   if (!domain) return false;
   const ids = (await chrome.tabs.query({ windowId: tab.windowId }))
     .filter((t) => !t.pinned && TH.safeHostname(t.url) && TH.getDomain(t.url) === domain).map((t) => t.id);
-  return !(await addToGroup({ tabIds: ids, name: domain })).error;
+  return !(await addToGroup({ tabIds: ids, name: domain, auto: true })).error;
 }
 
 // The window's loose tabs, by website or all together. Groups already made are only added to.
@@ -137,7 +137,7 @@ async function groupUngrouped(windowId, how) {
   if (how === 'date') return groupByDate(windowId, ids);
   if (how === 'site') return (await groupTabsByMode('domain', ids)).tabsGrouped > 0;
   const other = (await chrome.tabGroups.query({ windowId })).find((g) => g.title === 'Other');
-  return !(await addToGroup(other ? { tabIds: ids, groupId: other.id } : { tabIds: ids, name: 'Other', windowId })).error;
+  return !(await addToGroup({ ...(other ? { tabIds: ids, groupId: other.id } : { tabIds: ids, name: 'Other', windowId }), auto: true })).error;
 }
 
 // A menu cannot offer an undo, so the windows are snapshotted before their groups are merged.

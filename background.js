@@ -229,6 +229,10 @@ async function ungroupTabs(tabIds) {
   return { ungrouped: ids.length };
 }
 
+// Tabs the extension grouped itself, which must not be read as the user's habit.
+const groupedByUs = new Set();
+const ourGrouping = (ids) => [].concat(ids).forEach((id) => groupedByUs.add(id));
+
 // Without createProperties, Chrome moves the tabs into the current window.
 async function createGroup(windowId, tabIds, name) {
   const groupId = await chrome.tabs.group({ tabIds, createProperties: { windowId } });
@@ -270,6 +274,7 @@ async function groupTabsByMode(mode, scopeTabIds) {
       const found = groups.find((g) => g.windowId === windowId && g.title === String(name).slice(0, 83));
       if (ids.length < 2 && !found) continue; // avoid singleton noise
       try {
+        ourGrouping(ids);
         if (found) await chrome.tabs.group({ tabIds: ids, groupId: found.id });
         else await createGroup(windowId, ids, name);
         groupsCreated += 1;
@@ -296,6 +301,7 @@ async function placeInRuleGroup(windowId, name, members) {
   const groups = await chrome.tabGroups.query({ windowId });
   const existing = groups.find((g) => (g.title || '') === name);
   const ids = members.filter((t) => !existing || t.groupId !== existing.id).map((t) => t.id);
+  ourGrouping(ids);
   if (existing) {
     if (ids.length > 0) await chrome.tabs.group({ tabIds: ids, groupId: existing.id });
     return { created: 0, grouped: ids.length };

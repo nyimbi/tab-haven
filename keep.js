@@ -37,11 +37,26 @@ async function weeklyBackup() {
 // ---------- sync ----------
 const shared = (config) => Object.fromEntries(Object.entries(config).filter(([k]) => !LOCAL_ONLY.includes(k)));
 
+// Sorted, so the same content is the same text on every machine.
+const syncBody = (cfg, notes, gone) => JSON.stringify({
+  config: shared(cfg),
+  notes: notes.slice().sort((a, b) => (a.key < b.key ? -1 : 1)),
+  gone: Object.fromEntries(Object.entries(gone).sort())
+});
+
+let syncTimer = 0;
+// Notes are saved as they are typed; sync has a write limit.
+function syncSoon() {
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(() => syncPush().catch(console.error), 3000);
+}
+
 function syncPush() {
   return syncQueue(async () => {
     const cfg = await readConfig();
     if (!cfg.syncEnabled) return { ok: false };
-    const body = JSON.stringify({ config: shared(cfg), notes: (await DB.all('notes')).sort((a, b) => (a.key < b.key ? -1 : 1)) });
+    const { thNoteGone = {} } = await chrome.storage.local.get('thNoteGone');
+    const body = syncBody(cfg, await DB.all('notes'), thNoteGone);
     const { thSynced } = await chrome.storage.local.get('thSynced');
     if (body === thSynced) return { ok: true };
     const chunks = {};
@@ -60,26 +75,46 @@ function syncPush() {
 
 function syncPull() {
   return syncQueue(async () => {
-    if (!(await readConfig()).syncEnabled) return;
+    if (!(await readConfig()).syncEnabled) return false;
     const all = await chrome.storage.sync.get(null);
     let body = '';
     for (let i = 0; all[SYNC_PREFIX + i] !== undefined; i += 1) body += all[SYNC_PREFIX + i];
     const { thSynced } = await chrome.storage.local.get('thSynced');
-    if (!body || body === thSynced) return;
+    if (!body || body === thSynced) return false;
     let data;
-    try { data = TH.parseBackup(JSON.stringify({ app: 'tab-haven', version: 1, ...JSON.parse(body) })); } catch (e) { return; }
+    let gone;
+    try {
+      const raw = JSON.parse(body);
+      data = TH.parseBackup(JSON.stringify({ app: 'tab-haven', version: 1, ...raw }));
+      gone = Object.fromEntries(Object.entries(raw.gone || {}).filter(([, at]) => Number.isFinite(at)));
+    } catch (e) {
+      return false;
+    }
     await chrome.storage.local.set({ thSynced: body });
     if (data.config) {
       const current = await readConfig();
       await applyConfig({ ...data.config, ...Object.fromEntries(LOCAL_ONLY.map((k) => [k, current[k]])) });
     }
-    await dataQueue(async () => {
-      const noted = new Set((await DB.all('notes')).map((n) => n.key));
-      await DB.putMany('notes', data.notes.filter((n) => !noted.has(n.key)));
+    return dataQueue(async () => {
+      const mine = await DB.all('notes');
+      const { thNoteGone = {} } = await chrome.storage.local.get('thNoteGone');
+      const merged = TH.mergeNotes(mine, thNoteGone, data.notes, gone);
+      const notes = new Map(merged.notes.map((n) => [n.key, n]));
+      await DB.replace('notes', mine.map((n) => n.key), merged.notes);
+      await chrome.storage.local.set({ thNoteGone: merged.gone });
+      const changed = new Set(mine.filter((n) => (notes.get(n.key) || {}).note !== n.note).map((n) => n.key));
+      for (const n of merged.notes) if (!mine.some((m) => m.key === n.key)) changed.add(n.key);
+      const entries = (await DB.all('archive')).filter((e) => changed.has(e.key));
+      await DB.putMany('archive', entries.map((e) => ({ ...e, note: (notes.get(e.key) || {}).note || '' })));
       dirty();
+      // Whether we hold something the other side has not seen.
+      return syncBody(await readConfig(), merged.notes, merged.gone) !== body;
     });
   });
 }
+
+// Take in what arrived, then send back anything newer that we hold.
+const syncBoth = async () => ((await syncPull()) ? syncPush() : { ok: true });
 
 // ---------- reading list ----------
 async function readLater(tabIds) {
@@ -149,7 +184,7 @@ async function openList(text, name, windowId) {
   if (!urls.length) return { error: 'No web addresses in that file.' };
   const tabIds = [];
   for (const url of urls) tabIds.push((await chrome.tabs.create({ url, windowId, active: false })).id);
-  if (name) await addToGroup({ tabIds, name, windowId });
+  if (name) await addToGroup({ tabIds, name, windowId, auto: true });
   return { opened: tabIds.length };
 }
 
@@ -163,7 +198,7 @@ Object.assign(FEATURES, {
 });
 
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === 'sync') syncPull().catch(console.error);
+  if (area === 'sync') syncBoth().catch(console.error);
   if (area !== 'local' || !changes.thConfig) return;
   const turnedOn = changes.thConfig.newValue.syncEnabled && !(changes.thConfig.oldValue || {}).syncEnabled;
   (turnedOn ? syncPull().then(syncPush) : syncPush()).catch(console.error);

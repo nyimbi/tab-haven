@@ -5,11 +5,12 @@
   const TH = root.TH;
   const DAY = TH.DAY;
 
+  const plain = (s) => s.replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
   const titleKey = (title) => {
     let t = String(title || '').toLowerCase();
     const cut = t.replace(/\s+[-|–—·:]\s+[^-|–—·:]+$/, '');
     if (cut.length >= 15) t = cut;
-    return t.replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+    return plain(t);
   };
 
   function shingles(text) {
@@ -28,8 +29,11 @@
     items.forEach((item, i) => {
       const key = titleKey(item.title);
       if (key.length < 15 || key.split(' ').length < 3) return;
-      if (byTitle.has(key)) join(i, byTitle.get(key));
-      else byTitle.set(key, i);
+      // On one site the ending is often what tells pages apart, so there the whole title must match.
+      const mine = { i, host: TH.safeHostname(item.url), full: plain(String(item.title).toLowerCase()) };
+      const seen = byTitle.get(key) || [];
+      for (const other of seen) if (other.host !== mine.host || other.full === mine.full) join(i, other.i);
+      byTitle.set(key, seen.concat(mine));
     });
     const texts = items.map((item, i) => ({ i, set: shingles(item.text) })).filter((t) => t.set.size >= 50);
     for (let a = 0; a < texts.length; a += 1) {
@@ -177,5 +181,21 @@
     return Array.from(new Set(found.filter((u) => /^https?:\/\//i.test(u) && TH.isArchivable(u))));
   }
 
-  Object.assign(TH, { parseLinkList, menuMessage, titleKey, nearDuplicates, finishedKind, dateBucket, excessTabs, trails, suggestRules, digest, siteReport, shareHtml, relatedTerms, mergeResults, timeline });
+  // Two machines' notes and deletions. The newest change to a page wins; a tie keeps ours.
+  function mergeNotes(mine, mineGone, theirs, theirsGone) {
+    const best = new Map();
+    const take = (key, at, note) => {
+      if (!best.has(key) || at > best.get(key).at) best.set(key, { at, note });
+    };
+    for (const list of [mine, theirs]) for (const n of list) take(n.key, n.at || 0, n);
+    for (const gone of [mineGone, theirsGone]) for (const [key, at] of Object.entries(gone || {})) take(key, at, null);
+    const all = Array.from(best);
+    return {
+      notes: all.filter(([, v]) => v.note).map(([, v]) => v.note),
+      // Old deletions are forgotten so the list stays within what sync can carry.
+      gone: Object.fromEntries(all.filter(([, v]) => !v.note).sort((a, b) => b[1].at - a[1].at).slice(0, 200).map(([k, v]) => [k, v.at]))
+    };
+  }
+
+  Object.assign(TH, { mergeNotes, parseLinkList, menuMessage, titleKey, nearDuplicates, finishedKind, dateBucket, excessTabs, trails, suggestRules, digest, siteReport, shareHtml, relatedTerms, mergeResults, timeline });
 })(typeof globalThis !== 'undefined' ? globalThis : this);

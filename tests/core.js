@@ -253,6 +253,21 @@ const ids = (list) => list.map((t) => t.id).join();
   ck('package hides memory section', fs.readFileSync(path.join(out, 'dashboard.html'), 'utf8').includes('<details hidden>'));
   fs.rmSync(out, { recursive: true, force: true });
 
+  const dup = (a, b, u) => TH.nearDuplicates([{ id: 1, url: u[0], title: a }, { id: 2, url: u[1], title: b }]).length;
+  ck('pages of one site that differ in the ending are not copies', dup('Amazon Web Services Documentation - Lambda', 'Amazon Web Services Documentation - DynamoDB', ['https://docs.aws.amazon.com/lambda', 'https://docs.aws.amazon.com/ddb']) === 0 &&
+    dup('How otters price things - A Blog', 'How otters price things - A Blog', ['https://a.com/1', 'https://a.com/2']) === 1);
+  const n = (key, note, at) => ({ key, note, at });
+  const m = TH.mergeNotes([n('a', 'old', 1), n('b', 'mine', 5), n('d', 'back', 9)], { c: 7 }, [n('a', 'new', 2), n('c', 'stale', 3), n('b', 'theirs', 4)], { d: 8, e: 1 });
+  ck('notes merge by newest, deletions included', m.notes.map((x) => x.key + ':' + x.note).sort().join() === 'a:new,b:mine,d:back' && JSON.stringify(m.gone) === '{"c":7,"e":1}', JSON.stringify(m));
+  const hit = TH.searchItems('otter', [{ source: 'archive', url: 'https://a.com/', title: 'otter', note: 'why' }, { source: 'highlight', url: 'https://a.com/', title: 'otter', note: 'quote' }]);
+  ck('a highlight does not take over an archived hit', hit[0].source === 'archive' && hit[0].note === 'why', JSON.stringify(hit));
+  const noon = Date.parse('2026-12-22T12:00:00Z');
+  const week = TH.digest({ opened: { '2026-12-21': 3, '2026-11-01': 9 }, archive: [{ archivedAt: noon }, { archivedAt: 0 }], tabs: [{ url: 'https://a.com/' }], ages: {} }, noon);
+  ck('the digest counts the last seven days', week.opened === 3 && week.archived === 1 && week.open === 1, JSON.stringify(week));
+  const sites = TH.siteReport([{ id: 1, url: 'https://a.com/1' }, { id: 2, url: 'https://a.com/2', discarded: true }], { 1: 10 });
+  ck('the memory report totals by site', sites.length === 1 && sites[0].awake === 1 && sites[0].asleep === 1 && sites[0].bytes === 10);
+  const day = TH.timeline(noon, [{ at: noon - 1, windows: [{ tabs: [1] }] }, { at: noon, windows: [{ tabs: [2, 3] }] }], [{ archivedAt: noon }, { archivedAt: 0 }]);
+  ck('the timeline takes the last snapshot of the day', day.open.join() === '2,3' && day.archived.length === 1);
   console.log('tab_haven core: ' + pass + ' passed, ' + fail + ' failed');
   if (fail > 0) process.exit(1);
 })();
