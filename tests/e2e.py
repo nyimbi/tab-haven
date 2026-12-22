@@ -1410,6 +1410,23 @@ async def check_subgroups(b: Browser, base: str) -> None:
 	await ev('async i => chrome.tabs.remove(i)', ids)
 
 
+async def check_group_ungrouped(b: Browser, base: str) -> None:
+	ev = b.worker.evaluate
+	await ev('u => chrome.windows.create({url: [u + "?g0", u + "?g1", u + "?g2", u + "?g3"]})', base + 'story.html')
+	await b.home.wait_for_timeout(800)
+	ids = [t['id'] for t in sorted(await b.tabs(), key=lambda t: t['index']) if '?g' in t['url']]
+	mine = await ev('async i => { const g = await chrome.tabs.group({tabIds: [i]}); await chrome.tabGroups.update(g, {title: "Mine"}); return g }', ids[0])
+	run = 'async a => runMenu({menuItemId: a[0]}, await chrome.tabs.get(a[1]))'
+	groups = 'async i => Promise.all(i.map(async id => { const g = (await chrome.tabs.get(id)).groupId; return g === -1 ? "" : (await chrome.tabGroups.get(g)).title }))'
+	await ev(run, ['tab-ungrouped:site', ids[1]])
+	assert await ev(groups, ids) == ['Mine', '127.0.0.1', '127.0.0.1', '127.0.0.1'], await ev(groups, ids)
+	await ev('async i => chrome.tabs.ungroup(i)', ids[2:])
+	await ev(run, ['ungrouped:one', ids[1]])
+	assert await ev(groups, ids) == ['Mine', '127.0.0.1', 'Other', 'Other'], await ev(groups, ids)
+	assert await ev('async i => (await chrome.tabs.get(i)).groupId', ids[0]) == mine
+	await ev('async i => chrome.tabs.remove(i)', ids)
+
+
 async def check_store_build(b: Browser, base: str) -> None:
 	import zipfile
 	out = subprocess.run(['node', 'tools/package.js'], cwd=SRC, check=True, capture_output=True, text=True).stdout.strip()
@@ -1502,7 +1519,7 @@ async def main() -> None:
 					checks = [functools.partial(check_groups_and_memory, memory=memory)]
 					if not memory:
 						checks += [check_archive, check_auto_archive_and_triage, check_notes_snooze_nudge_search,
-							check_text_snapshots_bookmarks_backup, check_mirror_and_organizer, check_links_and_topics, check_group_sorting, check_menus, check_page_markdown, check_page_pictures, check_hostile_pictures, check_add_to_group, check_layout, check_group_placing, check_merge_groups, check_archive_shortcut, check_tab_menu, check_no_page_lost, check_agent, check_review_fixes, check_tab_color, check_subgroups, check_store_build, check_pages, check_updates]
+							check_text_snapshots_bookmarks_backup, check_mirror_and_organizer, check_links_and_topics, check_group_sorting, check_menus, check_page_markdown, check_page_pictures, check_hostile_pictures, check_add_to_group, check_layout, check_group_placing, check_merge_groups, check_archive_shortcut, check_tab_menu, check_no_page_lost, check_agent, check_review_fixes, check_tab_color, check_subgroups, check_group_ungrouped, check_store_build, check_pages, check_updates]
 					for check in checks:
 						await check(b, base)
 						print('ok', getattr(check, '__name__', 'groups_and_memory'), 'memory' if memory else '')

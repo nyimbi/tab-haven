@@ -130,6 +130,15 @@ async function groupSite(tab) {
   return !(await addToGroup({ tabIds: ids, name: domain })).error;
 }
 
+// The window's loose tabs, by website or all together. Groups already made are only added to.
+async function groupUngrouped(windowId, how) {
+  const ids = (await chrome.tabs.query({ windowId })).filter((t) => !t.pinned && t.groupId === -1).map((t) => t.id);
+  if (!ids.length) return false;
+  if (how === 'site') return (await groupTabsByMode('domain', ids)).tabsGrouped > 0;
+  const other = (await chrome.tabGroups.query({ windowId })).find((g) => g.title === 'Other');
+  return !(await addToGroup(other ? { tabIds: ids, groupId: other.id } : { tabIds: ids, name: 'Other', windowId })).error;
+}
+
 // A menu cannot offer an undo, so the windows are snapshotted before their groups are merged.
 async function mergeHere(tab) {
   if (tab.groupId === -1) return false;
@@ -167,6 +176,8 @@ async function runMenu(info, tab) {
       return flash(tab.id, await mergeHere(tab));
     case 'subgroup':
       return chrome.windows.create({ url: chrome.runtime.getURL('subgroup.html?tabs=' + targets.join(',')), type: 'popup', width: 420, height: 220 });
+    case 'ungrouped':
+      return flash(tab.id, await groupUngrouped(tab.windowId, arg));
     case 'group-site':
       return flash(tab.id, await groupSite(tab));
     case 'move-top':

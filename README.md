@@ -166,6 +166,8 @@ Capital letters don't matter. When two rules want the same tab, the one higher u
 
 Rules live under **Tools > Group rules**. **Apply now** runs your rules on the selected tabs, or on everything. A rule marked **Auto** also catches pages as they load, but only ungrouped ones, so it won't undo your handiwork. Once a group exists, even a lone newcomer can join it.
 
+Already have some groups and a long tail of loose tabs? Right-click any tab and choose **Group ungrouped tabs**. **By website** makes a group for each site with two or more loose tabs (or adds them to a group already named after that site) and leaves one-offs alone. **All into one group** sweeps the lot into "Other". It works on the window you clicked in, and your existing groups stay as they are.
+
 ### Group by topic: ask the robot
 
 **Tools > Group by topic** asks Chrome's built-in model to sort your tabs by subject. It looks at your selected tabs, or else everything that isn't pinned or grouped. It only suggests: you tick what you like, and can ungroup the results afterwards. The model runs inside Chrome, so your tab titles stay home and the extension ships no model of its own.
