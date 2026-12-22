@@ -1,48 +1,37 @@
-# Color a tab from its right-click menu
+# Color a tab
 
 ## Spec
 
-**Goal.** Right-click a tab, pick a color, and the tab is visibly that color, as a folder is in Finder.
+**Goal.** Right-click a tab, pick a color, and that tab is recognisably that color. Addresses can be given colors by rule, so two tabs of one site (production, staging) look different.
 
-**Substrate.** No Chrome API sets a tab's color. A script injected into an ordinary web page can mark that one tab with a favicon dot or a title emoji: it needs host access, fails on Chrome's own pages, and the title mark is lost on reload. Chrome can also color a tab group, and an untitled group shows as a colored dot and underline. A native menu cannot hold a row of swatches, so each color is its own entry with an emoji swatch. The tab context menu needs Chrome 150 or later.
+**Substrate.** No Chrome API colors a tab. The favicon can be redrawn by a script injected into the page. That needs access to the site, does not work on Chrome's own pages or its PDF viewer, and has to be applied again after a reload or navigation. The tab context menu needs Chrome 150 or later.
 
-**Behaviour.** A *color marker* is an untitled group holding exactly one tab.
+**Behaviour.**
 
-- Menu: Color > Red, Orange, Yellow, Green, Blue, Purple, Grey, No color.
-- A tab that is alone in its group (marker or named) has that group recolored. The name stays.
-- Any other tab gets a marker of its own. A tab in a larger group leaves that group.
-- Several highlighted tabs each get their own marker.
-- Pinned tabs are skipped, because grouping would unpin them.
-- No color dissolves a marker. It leaves named and larger groups alone.
-- The toolbar icon shows `ok` only if every target could be handled.
+- Tab menu: Color > Red, Orange, Yellow, Green, Blue, Purple, Black, Custom…, No color. Several highlighted tabs are colored together. The popup offers the same choice, for older Chrome.
+- The mark is a dot in the corner of the site's own icon, or a wash over the whole icon (a setting). Any `#rrggbb`.
+- A choice made on a tab belongs to that tab. It survives reload, navigation and browser restart.
+- Rules on the dashboard: text or regular expression matched against the address, a color, a style. The first match wins. A color chosen on the tab beats every rule.
+- No color restores the site's own icon at once, without reloading.
+- Website access is asked for on first use. Without it only the current page can be marked, until it navigates.
+- A tab that cannot be marked (Chrome pages, sleeping tabs) reports failure; a sleeping tab is marked when it wakes.
 
-Markers are not treated as groups by: Collapse all (it would hide the tab), merging this window's groups, moving groups to the start or end, and group rules or grouping by website run over all tabs.
+**Acceptance.** Browser tests read the tab's `favIconUrl` pixels: menu choice, custom hex, rule, override over rule, reload, a page that rewrites its own icon, a cross-origin icon, a site with no icon, No color.
 
-**Acceptance.** Each bullet above is asserted in `tests/e2e.py` or `tests/core.js`.
-
-**Non-goals.** Coloring the tab's background or favicon; keeping the color through archive, snooze or snapshot restore; a color picker in the dashboard or page menu; rejoining the old group after No color.
-
-### Review log
-
-1. First round: added the named one-tab group case (leaving it would dissolve a group the user named); added the pinned case.
-2. Second round: listed the commands that would silently destroy or hide markers; moved restore of colors to non-goals, since an untitled multi-tab group and a marker store the same fields.
+**Non-goals.** Coloring the tab background or title; syncing colors between computers.
 
 ## Plan
 
-One tranche.
+1. `shared.js`: `colorFor(url, tabChoice, rules)`, pure, with unit tests.
+2. `tab-color.js` (injected): draws the mark, watches the page's icon links, keeps the originals so No color can put them back.
+3. `colors.js` (service worker): stores choices, reads the icon there (so cross-origin icons do not taint the canvas), applies on `tabs.onUpdated`, on rule change and at startup.
+4. `menus.js`, `popup.*`, dashboard rules form.
+5. README, privacy policy, store notes.
 
-| File | Change |
-|------|--------|
-| `core.js` | `markedTabIds(tabs, groups): Set<number>` (pure); menu items `tab-color` and `tab-color:<chrome color or none>` |
-| `menus.js` | `colorTabs(tabIds, color)` through `enqueueRuleWork`; `color` case in `runMenu`; skip markers in `setAllGroupsCollapsed(true)` and `mergeHere` |
-| `features.js` | `placeGroups` skips markers |
-| `background.js` | `applyGroupRules` and `groupTabsByMode` without a tab scope skip markers |
-| `tests/core.js`, `tests/e2e.py` | marker detection, menu entries, `check_tab_color` |
-| `README.md` | one paragraph and the tab strip table row |
+Rollback: revert; reloading a tab restores its icon.
 
-APIs, all already used in this codebase: `chrome.tabs.group` (with `createProperties.windowId`), `chrome.tabs.ungroup`, `chrome.tabGroups.query`, `chrome.tabGroups.update`. No new permission. Rollback: revert the commit; colored tabs remain ordinary Chrome groups.
+## Review log
 
-### Review log
-
-1. First round: `colorTabs` must read each tab again inside the queue, because grouping one target can change another's group size.
-2. Second round: `chrome.tabs.group` on a tab inside a larger group moves it out in one call, so no separate `ungroup`; Chrome places the new group beside the old one. The e2e test checks that the rest of the group survives together.
+1. First design (a one-tab group) was replaced by the icon mark at the owner's choice: it works on tabs inside groups and allows any color.
+2. From the sample code the owner supplied: kept the dot and wash styles and the observer for pages that change their icon. Not kept: a script on every site from install (`<all_urls>`), deleting the page's icon links (No color then needed a reload), and per-site or per-address choices only (two tabs on one address could not differ).
+3. Plan: per-tab choices are keyed by tab id and also saved with the address, because tab ids change on restart.
