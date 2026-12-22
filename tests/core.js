@@ -62,6 +62,9 @@ const ids = (list) => list.map((t) => t.id).join();
   const messages = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '_locales', 'en', 'messages.json'), 'utf8'));
   const wrong = TH.menuItems().filter((i) => (messages[TH.menuMessage(i.id)] || {}).message !== i.title).map((i) => i.id);
   ck('every menu title has its English message', wrong.length === 0, wrong.join());
+  const list = (t) => TH.parseLinkList(t).join(' ');
+  ck('a plain list gives each address once', list('https://a.com/x_(y)\r\n\n# note\nhttps://b.com/\nhttps://b.com/\njavascript:alert(1)\nfile:///etc/passwd') === 'https://a.com/x_(y) https://b.com/');
+  ck('our Markdown and JSON exports can be opened', list(TH.exportMarkdown([{ title: 't [1]', url: 'https://a.com/(z)' }], 'n')) === 'https://a.com/%28z%29' && list(TH.exportJson([{ url: 'https://c.com/' }])) === 'https://c.com/');
   const b64 = (bytes) => Buffer.from(bytes).toString('base64');
   ck('pictures are typed by an allowed list and their first bytes', TH.pictureKind('data:image/PNG;base64,' + b64([137, 80, 78, 71, 13, 10])) === 'png' &&
     TH.pictureKind('data:image/SVG+XML,<svg/>') === 'svg' && TH.pictureKind('data:image/html;base64,' + b64([60, 115])) === '' &&

@@ -116,7 +116,7 @@
   }
 
   // ---------- unified search ----------
-  const SOURCE_RANK = { open: 0, highlight: 0.5, archive: 1, snoozed: 2, closed: 2.5, bookmark: 3, history: 4 };
+  const SOURCE_RANK = { open: 0, highlight: 0.5, archive: 1, snoozed: 2, bookmark: 3, history: 4 };
 
   function snippet(text, term) {
     const i = text.toLowerCase().indexOf(term);

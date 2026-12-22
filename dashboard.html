@@ -214,7 +214,7 @@
       </details>
 
       <details id="export-panel">
-        <summary>Export links</summary>
+        <summary>Export or open links</summary>
         <div class="inline-form">
           <select id="export-scope" class="select select-small" aria-label="Which tabs"></select>
           <select id="export-format" class="select select-small" aria-label="Format">
@@ -227,6 +227,11 @@
           <span class="muted" id="export-status" role="status"></span>
         </div>
         <p class="muted">Internal Chrome pages are left out.</p>
+        <div class="inline-form">
+          <label>Open a list <input type="file" id="open-list" accept=".txt,.md,.json,text/plain"></label>
+          <label class="check-label"><input type="checkbox" id="open-grouped" checked> as a group named after the file</label>
+          <span class="muted" id="open-status" role="status"></span>
+        </div>
       </details>
 
       <details id="sort-panel">
@@ -300,6 +305,7 @@
 
   <script src="shared.js"></script>
   <script src="core.js"></script>
+  <script src="insights.js"></script>
   <script src="ui.js"></script>
   <script src="export-ui.js"></script>
   <script src="topics-ui.js"></script>

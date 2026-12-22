@@ -55,11 +55,25 @@
     }
   }
 
+  async function openList(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    const text = await file.text();
+    e.target.value = '';
+    const count = TH.parseLinkList(text).length;
+    if (count > 50 && !confirm('Open ' + Math.min(count, 500) + ' tabs?')) return;
+    const name = $('open-grouped').checked ? file.name.replace(/\.\w+$/, '') : '';
+    const { id: windowId } = await chrome.windows.getCurrent();
+    const r = await UI.send({ type: 'openList', text, name, windowId });
+    $('open-status').textContent = r.error || 'Opened ' + r.opened + ' tabs.';
+  }
+
   window.ExportUI = {
     init(getView) {
       view = getView;
       $('export-copy').addEventListener('click', () => run('copy'));
       $('export-download').addEventListener('click', () => run('download'));
+      $('open-list').addEventListener('change', openList);
       sync();
     },
     sync,

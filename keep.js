@@ -143,7 +143,18 @@ async function shareGroup(tab) {
   return true;
 }
 
+// Opens a saved list in the current window, optionally as one group.
+async function openList(text, name, windowId) {
+  const urls = TH.parseLinkList(text).slice(0, 500);
+  if (!urls.length) return { error: 'No web addresses in that file.' };
+  const tabIds = [];
+  for (const url of urls) tabIds.push((await chrome.tabs.create({ url, windowId, active: false })).id);
+  if (name) await addToGroup({ tabIds, name, windowId });
+  return { opened: tabIds.length };
+}
+
 Object.assign(FEATURES, {
+  openList: (m) => openList(m.text, m.name, m.windowId),
   backupNow: () => backupNow(),
   syncNow: async () => { await syncPull(); return syncPush(); },
   readLater: (m) => readLater(m.tabIds),

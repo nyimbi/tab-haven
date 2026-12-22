@@ -63,7 +63,7 @@
   views.projects = async () => {
     const [{ windows }, rows] = await Promise.all([send({ type: 'windowList' }), window.THDB.all('projects')]);
     projects = rows.sort((a, b) => b.at - a.at);
-    $('project-window').innerHTML = windows.map((w) => '<option value="' + w.id + '">' + esc(w.name) + ' (' + w.tabs.length + ' tabs)</option>').join('');
+    $('project-window').innerHTML = windows.map((w) => '<option value="' + w.id + '">' + esc(w.name) + ' (' + w.tabs + ' tabs)</option>').join('');
     $('project-list').innerHTML = projects.map((p) => '<li><div class="item-text"><strong>' + esc(p.name) + '</strong><small>' + p.count + ' tabs, saved ' + esc(window.UI.when(p.at)) + '</small></div>' +
       button('open', 'Open', ' data-id="' + esc(p.id) + '"') + button('page', 'Save web page', ' data-id="' + esc(p.id) + '"') + button('delete', 'Delete', ' data-id="' + esc(p.id) + '"') + '</li>').join('') ||
       '<li class="muted">No projects yet.</li>';
@@ -84,38 +84,6 @@
     if (el.dataset.action === 'page') window.UI.download(p.name.replace(/[^\p{L}\p{N} _-]+/gu, '').trim() + '.html', TH.shareHtml(p.name, p.windows.flatMap((w) => w.tabs)), 'text/html');
     if (el.dataset.action === 'delete' && confirm('Delete the project "' + p.name + '"?')) await send({ type: 'deleteProject', id: p.id });
     window.LibraryUI.reload();
-  });
-
-  // ---------- windows ----------
-  views.windows = async () => {
-    const { windows } = await send({ type: 'windowList' });
-    const options = windows.map((w) => '<option value="' + w.id + '">' + esc(w.name) + '</option>').join('');
-    const mover = (attr, label) => '<select class="move" ' + attr + ' aria-label="Move ' + esc(label) + ' to"><option value="">Move to…</option>' + options + '<option value="new">A new window</option></select>';
-    const item = (attr, text, label) => '<li draggable="true" ' + attr + '><div class="item-text">' + text + '</div>' + mover(attr, label) + '</li>';
-    $('window-list').innerHTML = windows.map((w) => '<div class="panel" data-window="' + w.id + '"><input class="text-input" data-name="' + w.id + '" value="' + esc(w.name) + '" maxlength="60" aria-label="Window name">' +
-      '<ul class="rows">' + w.groups.map((g) => item('data-group="' + g.id + '"', '<strong data-color="' + esc(g.color) + '"><span class="swatch"></span> ' + esc(g.title) + '</strong> <small>' + w.tabs.filter((t) => t.groupId === g.id).length + ' tabs</small>', g.title)).join('') +
-      w.tabs.filter((t) => t.groupId === -1).map((t) => item('data-tab="' + t.id + '"', esc(t.title), t.title)).join('') + '</ul></div>').join('');
-  };
-  const carried = (el) => (el.dataset.group ? { groupId: Number(el.dataset.group) } : { tabIds: [Number(el.dataset.tab)] });
-  async function move(what, windowId) {
-    await send({ type: 'moveToWindow', ...what, windowId });
-    window.LibraryUI.reload();
-  }
-  $('window-list').addEventListener('change', async (e) => {
-    if (e.target.dataset.name) return void send({ type: 'nameWindow', windowId: Number(e.target.dataset.name), name: e.target.value });
-    if (e.target.value) await move(carried(e.target), e.target.value);
-  });
-  $('window-list').addEventListener('dragstart', (e) => {
-    const li = e.target.closest('li[draggable]');
-    if (li) e.dataTransfer.setData('application/x-th', JSON.stringify(carried(li)));
-  });
-  $('window-list').addEventListener('dragover', (e) => { if (e.target.closest('[data-window]') && e.dataTransfer.types.includes('application/x-th')) e.preventDefault(); });
-  $('window-list').addEventListener('drop', (e) => {
-    const home = e.target.closest('[data-window]');
-    const data = e.dataTransfer.getData('application/x-th');
-    if (!home || !data) return;
-    e.preventDefault();
-    move(JSON.parse(data), home.dataset.window);
   });
 
   // ---------- recent actions ----------

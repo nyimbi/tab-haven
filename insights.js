@@ -161,5 +161,21 @@
   // Message names allow only letters, digits and underscores.
   const menuMessage = (id) => 'menu_' + String(id).replace(/[^a-z0-9]/gi, (c) => '_' + c.charCodeAt(0).toString(16));
 
-  Object.assign(TH, { menuMessage, titleKey, nearDuplicates, finishedKind, dateBucket, excessTabs, trails, suggestRules, digest, siteReport, shareHtml, relatedTerms, mergeResults, timeline });
+  // Addresses in a saved list: one per line, or a Markdown or JSON export of ours.
+  function parseLinkList(text) {
+    let found = [];
+    try {
+      const rows = JSON.parse(text);
+      if (Array.isArray(rows)) found = rows.map((r) => String((r && r.url) || r));
+    } catch (e) {
+      for (const line of String(text).split(/\r?\n/)) {
+        const markdown = line.match(/\]\((https?:\/\/[^)\s]+)\)/);
+        const bare = line.match(/https?:\/\/[^\s"<>]+/);
+        if (markdown || bare) found.push(markdown ? markdown[1] : bare[0]);
+      }
+    }
+    return Array.from(new Set(found.filter((u) => /^https?:\/\//i.test(u) && TH.isArchivable(u))));
+  }
+
+  Object.assign(TH, { parseLinkList, menuMessage, titleKey, nearDuplicates, finishedKind, dateBucket, excessTabs, trails, suggestRules, digest, siteReport, shareHtml, relatedTerms, mergeResults, timeline });
 })(typeof globalThis !== 'undefined' ? globalThis : this);

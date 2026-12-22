@@ -479,13 +479,6 @@ async function search(query, limit) {
   for (const s of data.snoozed) items.push({ source: 'snoozed', url: s.url, title: s.title, id: s.id, at: s.wakeAt, note: s.note });
   for (const h of data.highlights) items.push({ source: 'highlight', url: h.url, title: h.title, note: h.text, at: h.at });
   const first = q.split(/\s+/)[0];
-  if (chrome.sessions && await has(['sessions'])) {
-    for (const s of await chrome.sessions.getRecentlyClosed()) {
-      for (const t of s.tab ? [s.tab] : s.window.tabs) {
-        if (t.url && !t.url.startsWith(own)) items.push({ source: 'closed', url: t.url, title: t.title, id: t.sessionId, at: s.lastModified * 1000 });
-      }
-    }
-  }
   if (chrome.history && await has(['history'])) {
     for (const h of await chrome.history.search({ text: first, startTime: 0, maxResults: 200 })) {
       if (h.url.startsWith(own)) continue;
@@ -504,7 +497,6 @@ async function openResult(result, disposition) {
   if (result.source === 'open' && result.tabId) return focusTab(result.tabId, result.windowId);
   if (result.source === 'archive' && result.id) return restoreArchive((e) => e.id === result.id);
   if (result.source === 'snoozed' && result.id) return wakeSnoozed((s) => s.id === result.id);
-  if (result.source === 'closed' && result.id && chrome.sessions) return chrome.sessions.restore(result.id).then(() => ({ ok: true }));
   if (!TH.isArchivable(result.url)) return { error: 'Cannot open that address.' };
   if (disposition === 'currentTab') await chrome.tabs.update({ url: result.url });
   else await chrome.tabs.create({ url: result.url, active: disposition !== 'newBackgroundTab' });

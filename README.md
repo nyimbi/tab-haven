@@ -184,7 +184,7 @@ All of these live in the **Library**.
 
 **Cutting the pile.** **Triage > Weekly review** deals twenty old tabs, one card at a time: keep, archive, snooze or close. **Tidy** lists pages that look like copies of each other, pages you're probably done with (search results, sign-in screens, meeting links, receipts) and trails of tabs that opened one another. Set a tab budget in **Settings** and the toolbar icon warns you when a window goes over.
 
-**Keeping your place.** **Projects** saves a window's tabs and groups under a name, so you can close the lot and bring it back later. **Windows** names your windows and moves tabs and groups between them. **History** undoes recent bulk actions. **Timeline** shows what was open on a given day.
+**Keeping your place.** **Projects** saves a window's tabs and groups under a name, so you can close the lot and bring it back later. **History** undoes recent bulk actions. **Timeline** shows what was open on a given day.
 
 **Keeping copies.** Select text on a page, right-click and choose **Save highlight**. **Settings** can write a backup file every week, keep the text of pages you archive, and sync settings and notes through Chrome. Sync needs the same extension ID on both computers, so it works with the store version, not with a copy loaded from source. **Tidy** can send tabs to Chrome's reading list, and any group can be saved as a plain web page of links.
 
@@ -224,6 +224,8 @@ If you run Thuon on your machine, it can read and act on the tab in front, on si
 The rules are strict on purpose. Only pages served from Thuon's address (`127.0.0.1:5111` or `localhost:5111`; you can change the port, but only addresses on your own machine are accepted) may ask. They can look, act, list your approved sites and hit pause. Allowing a site, reading the log or lifting the pause can only be done by you, on Tab Haven's own page. Fields that look like passwords, one-time codes, PINs or card details are never read or typed. That is judged from the field's type, name and label, plus anything that passes the card number check, so a site that disguises a secret field can still fool it: allow only sites you would let Thuon see.
 
 ## Chapter 6: Taking it with you
+
+**Opening a list.** On the dashboard, open **Export or open links** and choose a file with one address per line (a Markdown or JSON export works too). The tabs open in the current window, grouped under the file's name unless you untick that. A list longer than 50 asks first, and 500 is the most it opens.
 
 **Export links**, under **Tools**, hands you the addresses of all your tabs, the selected ones, the ones currently shown or a single group. Take them as a plain list, Markdown or JSON, copied to the clipboard or saved to a file. The side panel can copy or save any group, and the Library can export the archive.
 

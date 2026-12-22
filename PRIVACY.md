@@ -19,7 +19,6 @@ Tab Haven helps you find, group, put to sleep, archive and deduplicate browser t
 | Agent log: time, site, request and outcome | When a page asks to use agent control | Showing you what was asked; the last 500 entries are kept |
 | Which page opened which, how often you group a site by hand, how many tabs you open each day, recent bulk actions, window names | While installed | Trails, rule suggestions, the weekly digest and undo. Private tabs are not counted |
 | Saved projects and highlighted passages | When you create them | Reopening projects and finding passages again |
-| Recently closed tabs | Only if you grant the optional recently closed permission | Showing matches when you search |
 | Text of web pages | Only if you switch on page text search or offline copies, or ask to save pages as Markdown or copy a group's links | Searching inside pages, or producing the file or list you asked for |
 
 ## Where it is kept

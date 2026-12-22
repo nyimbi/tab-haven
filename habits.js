@@ -157,50 +157,8 @@ async function groupByDate(windowId, tabIds) {
 
 // ---------- windows ----------
 async function windowList() {
-  const [windows, groups, { thWindowNames = {} }] = await Promise.all([
-    chrome.windows.getAll({ populate: true, windowTypes: ['normal'] }), chrome.tabGroups.query({}), chrome.storage.local.get('thWindowNames')]);
-  return {
-    windows: windows.filter((w) => !w.incognito).map((w, i) => ({
-      id: w.id, name: thWindowNames[w.id] || 'Window ' + (i + 1),
-      tabs: w.tabs.map((t) => ({ id: t.id, title: t.title || TH.tabUrl(t), groupId: t.groupId, pinned: t.pinned })),
-      groups: groups.filter((g) => g.windowId === w.id).map((g) => ({ id: g.id, title: g.title || '(unnamed group)', color: g.color }))
-    }))
-  };
-}
-
-function nameWindow(windowId, name) {
-  return habitQueue(async () => {
-    const [{ thWindowNames = {} }, windows] = await Promise.all([chrome.storage.local.get('thWindowNames'), chrome.windows.getAll()]);
-    // Window ids are not reused after a restart, so old names are dropped.
-    const live = new Set(windows.map((w) => String(w.id)));
-    for (const id of Object.keys(thWindowNames)) if (!live.has(id)) delete thWindowNames[id];
-    thWindowNames[windowId] = String(name || '').trim().slice(0, 60);
-    await chrome.storage.local.set({ thWindowNames });
-    return { ok: true };
-  });
-}
-
-async function moveToWindow(msg) {
-  const windowId = msg.windowId === 'new' ? null : Number(msg.windowId);
-  const ids = msg.groupId != null ? (await chrome.tabs.query({ groupId: msg.groupId })).map((t) => t.id) : msg.tabIds || [];
-  const tabs = (await chrome.tabs.query({})).filter((t) => ids.includes(t.id) && !t.incognito && t.windowId !== windowId);
-  if (!tabs.length) return { moved: 0 };
-  let dest = windowId;
-  let blank = null;
-  if (dest == null) {
-    const made = await chrome.windows.create({ focused: false });
-    dest = made.id;
-    blank = made.tabs[0].id;
-  }
-  if (msg.groupId != null) await chrome.tabGroups.move(msg.groupId, { windowId: dest, index: -1 });
-  else {
-    for (const t of tabs) {
-      await chrome.tabs.move(t.id, { windowId: dest, index: -1 });
-      if (t.pinned) await chrome.tabs.update(t.id, { pinned: true });
-    }
-  }
-  if (blank != null) await chrome.tabs.remove(blank);
-  return { moved: tabs.length, windowId: dest };
+  const windows = await chrome.windows.getAll({ populate: true, windowTypes: ['normal'] });
+  return { windows: windows.filter((w) => !w.incognito).map((w, i) => ({ id: w.id, name: 'Window ' + (i + 1) + (w.focused ? ' (this one)' : ''), tabs: w.tabs.length })) };
 }
 
 // ---------- sleeping collapsed groups ----------
@@ -297,8 +255,6 @@ Object.assign(FEATURES, {
   deleteProject: (m) => DB.delMany('projects', [m.id]).then(() => ({ ok: true })),
   acceptRule: (m) => acceptRule(m.domain, m.group),
   windowList: () => windowList(),
-  nameWindow: (m) => nameWindow(m.windowId, m.name),
-  moveToWindow: (m) => moveToWindow(m),
   sleepCollapsed: (m) => sleepCollapsed(m.now || Date.now()),
   history: async () => ({ items: ((await chrome.storage.local.get('thHistory')).thHistory || []).map(({ id, at, label }) => ({ id, at, label })) }),
   undoAction: (m) => undoAction(m.id),

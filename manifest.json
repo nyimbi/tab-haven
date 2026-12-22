@@ -69,7 +69,6 @@
     "history",
     "bookmarks",
     "downloads",
-    "sessions",
     "readingList"
   ],
   "optional_host_permissions": [

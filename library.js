@@ -49,11 +49,11 @@
   });
 
   async function syncGrants() {
-    for (const [id, name] of [['grant-history', 'history'], ['grant-bookmarks', 'bookmarks'], ['bm-grant', 'bookmarks'], ['grant-sessions', 'sessions']]) {
+    for (const [id, name] of [['grant-history', 'history'], ['grant-bookmarks', 'bookmarks'], ['bm-grant', 'bookmarks']]) {
       $(id).hidden = await chrome.permissions.contains({ permissions: [name] });
     }
   }
-  for (const [id, name] of [['grant-history', 'history'], ['grant-bookmarks', 'bookmarks'], ['bm-grant', 'bookmarks'], ['grant-sessions', 'sessions']]) {
+  for (const [id, name] of [['grant-history', 'history'], ['grant-bookmarks', 'bookmarks'], ['bm-grant', 'bookmarks']]) {
     $(id).addEventListener('click', async () => {
       await chrome.permissions.request({ permissions: [name] });
       await syncGrants();

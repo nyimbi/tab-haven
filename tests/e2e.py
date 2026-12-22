@@ -1460,11 +1460,6 @@ async def check_tidy(b: Browser, base: str) -> None:
 	await b.send({'type': 'jumpBack'})
 	assert await ev('async i => (await chrome.tabs.get(i)).active', ids[2])
 
-	await ev('async i => chrome.tabs.remove(i)', child)
-	closed = (await b.send({'type': 'search', 'query': 'child'}))['results']
-	assert closed and closed[0]['source'] == 'closed', closed
-	assert (await b.send({'type': 'openResult', 'result': closed[0]}))['ok']
-
 	lib = await b.page('library.html#tidy')
 	await lib.wait_for_selector('#tidy [data-action="archive"]')
 	await lib.close()
@@ -1498,11 +1493,6 @@ async def check_organise(b: Browser, base: str) -> None:
 	saved = await b.send({'type': 'saveProject', 'name': 'Otters', 'windowId': window, 'putAway': False})
 	assert saved['saved'] == 4, saved
 	group = (await ev('async i => (await chrome.tabs.get(i)).groupId', ids[0]))
-	moved = await b.send({'type': 'moveToWindow', 'groupId': group, 'windowId': 'new'})
-	assert moved['moved'] == 3 and await ev(titles, ids[:3]) == ['Deep'] * 3, moved
-	await b.send({'type': 'nameWindow', 'windowId': moved['windowId'], 'name': 'Research'})
-	assert any(w['name'] == 'Research' and len(w['tabs']) == 3 for w in (await b.send({'type': 'windowList'}))['windows'])
-
 	await b.send({'type': 'setConfig', 'patch': {'sleepCollapsedEnabled': True, 'sleepCollapsedMinutes': 1}})
 	await ev('async g => chrome.tabGroups.update(g, {collapsed: true})', group)
 	await b.home.wait_for_timeout(500)
@@ -1516,7 +1506,7 @@ async def check_organise(b: Browser, base: str) -> None:
 	assert latest['label'].startswith('Closed') and (await b.send({'type': 'undoAction', 'id': latest['id']}))['ok']
 	opened = await b.send({'type': 'openProject', 'id': saved['id']})
 	assert opened['opened'] == 4, opened
-	for view in ('projects', 'windows', 'history', 'tidy'):
+	for view in ('projects', 'history', 'tidy'):
 		page = await b.page(f'library.html#{view}')
 		await page.wait_for_selector(f'[data-view="{view}"] li')
 		await page.close()
@@ -1589,6 +1579,18 @@ async def check_insights(b: Browser, base: str) -> None:
 		if 'library' in name:
 			assert await page.get_attribute('[data-nav].active', 'aria-current') == 'page'
 		await page.close()
+
+
+async def check_open_list(b: Browser, base: str) -> None:
+	page = await b.page('dashboard.html')
+	text = f'{base}story.html?l1\n{base}story.html?l2\nnot an address\n'
+	await page.set_input_files('#open-list', files=[{'name': 'reading.txt', 'mimeType': 'text/plain', 'buffer': text.encode()}])
+	# The page's policy forbids wait_for_function, and the panel is folded away.
+	await page.wait_for_selector('#open-status:has-text("Opened 2 tabs.")', state='attached')
+	await b.home.wait_for_timeout(500)
+	groups = await b.worker.evaluate('async () => Promise.all((await chrome.tabs.query({})).filter(t => (t.url || t.pendingUrl).includes("?l")).map(async t => (await chrome.tabGroups.get(t.groupId)).title))')
+	assert groups == ['reading', 'reading'], groups
+	await page.close()
 
 
 async def check_store_build(b: Browser, base: str) -> None:
@@ -1683,7 +1685,7 @@ async def main() -> None:
 					checks = [functools.partial(check_groups_and_memory, memory=memory)]
 					if not memory:
 						checks += [check_archive, check_auto_archive_and_triage, check_notes_snooze_nudge_search,
-							check_text_snapshots_bookmarks_backup, check_mirror_and_organizer, check_links_and_topics, check_group_sorting, check_menus, check_page_markdown, check_page_pictures, check_hostile_pictures, check_add_to_group, check_layout, check_group_placing, check_merge_groups, check_archive_shortcut, check_tab_menu, check_no_page_lost, check_agent, check_review_fixes, check_tab_color, check_subgroups, check_group_ungrouped, check_tidy, check_organise, check_keeping, check_insights, check_store_build, check_pages, check_updates]
+							check_text_snapshots_bookmarks_backup, check_mirror_and_organizer, check_links_and_topics, check_group_sorting, check_menus, check_page_markdown, check_page_pictures, check_hostile_pictures, check_add_to_group, check_layout, check_group_placing, check_merge_groups, check_archive_shortcut, check_tab_menu, check_no_page_lost, check_agent, check_review_fixes, check_tab_color, check_subgroups, check_group_ungrouped, check_tidy, check_organise, check_keeping, check_insights, check_open_list, check_store_build, check_pages, check_updates]
 					for check in checks:
 						await check(b, base)
 						print('ok', getattr(check, '__name__', 'groups_and_memory'), 'memory' if memory else '')

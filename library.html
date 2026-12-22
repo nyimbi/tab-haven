@@ -19,7 +19,6 @@
       <button class="pill" data-nav="triage">Triage</button>
       <button class="pill" data-nav="tidy">Tidy</button>
       <button class="pill" data-nav="projects">Projects</button>
-      <button class="pill" data-nav="windows">Windows</button>
       <button class="pill" data-nav="history">History</button>
       <button class="pill" data-nav="insights">Insights</button>
       <button class="pill" data-nav="timeline">Timeline</button>
@@ -42,7 +41,6 @@
       <div class="inline-form">
         <button id="grant-history" class="btn btn-small">Include history</button>
         <button id="grant-bookmarks" class="btn btn-small">Include bookmarks</button>
-        <button id="grant-sessions" class="btn btn-small">Include recently closed</button>
         <span class="muted">From the address bar: type <code>th</code>, then a space.</span>
       </div>
       <div class="inline-form">
@@ -92,11 +90,6 @@
         <button class="btn btn-small btn-primary">Save project</button>
       </form>
       <ul id="project-list" class="rows"></ul>
-    </section>
-
-    <section class="panel" data-view="windows" hidden>
-      <p class="muted">Drag a tab or group onto another window, or use its "Move to" menu. Names last until Chrome restarts.</p>
-      <div id="window-list"></div>
     </section>
 
     <section class="panel" data-view="history" hidden>
