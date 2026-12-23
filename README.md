@@ -35,7 +35,7 @@ Tab Haven isn't on the Chrome Web Store, so you let it in through the side door:
 3. Switch on **Developer mode**.
 4. Press **Load unpacked** and pick the `tab-haven` folder.
 
-That's the whole ceremony. There's no build step, and you need Chrome 123 or later.
+That's the whole ceremony. There's no build step, and you need Chrome 123 or later. A welcome page opens the first time with three things worth knowing and a link into your first tidy-up.
 
 ### Keeping up
 
@@ -49,7 +49,7 @@ A copy without a `.git` folder (a downloaded zip) can only compare version numbe
 
 | Room | How to get in | What happens there |
 |------|---------------|--------------------|
-| **Popup** | `Alt+Shift+T` or the toolbar icon | Quick search, **Dashboard** and **Archive this tab**, with everything else under **More** |
+| **Popup** | `Alt+Shift+T` or the toolbar icon | Quick search, a note box, **Dashboard** and **Archive this tab**, with everything else under **More**. On a YouTube page it also offers **Explain this video** and **Save transcript** |
 | **Dashboard** | `Alt+Shift+D` | Every tab you own, in one honest and slightly alarming table |
 | **Side panel** | **More > Open side panel** in the popup | Search, your groups, and a note box that sits beside the page |
 | **Library** | **More > Library** in the popup, or **Library** on the dashboard | The archive, triage, snoozed tabs, snapshots, bookmarks, settings |
@@ -84,7 +84,7 @@ Here's the trick that makes everything else work: a tab doesn't have to be open 
 
 Sleeping a tab frees its memory but leaves it in its place, title and icon intact. Click it and it wakes up by reloading. Be warned that a half-typed form may not survive the nap.
 
-**Auto-sleep**, in **Library > Settings**, does this for tabs you've ignored for a while (60 minutes unless you say otherwise). It leaves alone the active tab, pinned tabs, tabs making noise, tabs still loading and Chrome's own pages.
+**Auto-sleep**, in **Library > Settings**, does this for tabs you've ignored for a while (60 minutes unless you say otherwise). It leaves alone the active tab, pinned tabs, tabs making noise, tabs still loading and Chrome's own pages. A second switch sleeps the tabs inside a group you folded away and left folded for a set time (30 minutes by default): useful for a group you are keeping for later.
 
 ### Archive: the attic
 
@@ -94,13 +94,13 @@ Sleeping a tab frees its memory but leaves it in its place, title and icon intac
 
 ### Notes and snooze: messages to your future self
 
-Ever stare at a tab and wonder what past you was up to? Leave a note, from the dashboard or side panel.
+Ever stare at a tab and wonder what past you was up to? Leave a note from the popup (the box under the buttons), the dashboard or the side panel.
 
 Or **snooze** it. The tab vanishes and returns in 3 hours, tomorrow, on Monday or in a week. If Chrome is closed when the moment arrives, the tab waits and comes back the next time Chrome runs.
 
 ### Triage: speed dating for old tabs
 
-**Library > Triage** presents the ten tabs you've neglected longest, one at a time. Press `K` to keep (it won't pester you again for a week), `A` to archive, `C` to close or `J` to go and look. Each card shows the tab's group and a box for your note, and `U` takes back your last verdict (a closed tab is reopened fresh). It's oddly satisfying.
+**Library > Triage** presents the ten tabs you've neglected longest, one at a time. Press `K` to keep (it won't pester you again for a week), `A` to archive, `S` to snooze, `C` to close or `J` to go and look. **Weekly review** deals twenty in the same way. Each card shows the tab's group and a box for your note, and `U` takes back your last verdict (a closed tab is reopened fresh). It's oddly satisfying.
 
 ### Snapshots: the safety net
 
@@ -122,7 +122,7 @@ From then on, collapsing, expanding, recoloring or renaming "Work" does the same
 
 ## Chapter 3: Where on earth is that page?
 
-One search box looks through open tabs, the archive, snoozed tabs and your notes. You'll find it in the popup, side panel and Library, or type `th` and a space in the address bar. If you want your browsing history and bookmarks searched too, press **Include history** or **Include bookmarks** in the Library and say yes when Chrome asks.
+One search box looks through open tabs, the archive, snoozed tabs, your notes and your saved highlights. You'll find it in the popup, side panel and Library, or type `th` and a space in the address bar. If you want your browsing history and bookmarks searched too, press **Include history** or **Include bookmarks** in the Library and say yes when Chrome asks.
 
 ### Searching inside pages
 
@@ -182,13 +182,13 @@ Open **Tools > Sort tabs within groups**, choose one group or all of them, and p
 
 All of these live in the **Library**.
 
-**Cutting the pile.** **Triage > Weekly review** deals twenty old tabs, one card at a time: keep, archive, snooze or close. **Tidy** lists pages that look like copies of each other, pages you're probably done with (search results, sign-in screens, meeting links, receipts) and trails of tabs that opened one another. Set a tab budget in **Settings** and the toolbar icon warns you when a window goes over.
+**Cutting the pile.** **Triage > Weekly review** deals twenty old tabs, one card at a time: keep, archive, snooze or close. **Tidy** lists pages that look like copies of each other, pages you're probably done with (search results, sign-in screens, meeting links, receipts) and trails of tabs that opened one another. It also notices when you keep grouping a site by hand and offers a rule for it. Set a tab budget in **Settings** and the toolbar icon warns you when a window goes over.
 
 **Keeping your place.** **Projects** saves a window's tabs and groups under a name, so you can close the lot and bring it back later. **History** undoes recent bulk actions. **Timeline** shows what was open on a given day.
 
 **Keeping copies.** Select text on a page, right-click and choose **Save highlight**. **Settings** can write a backup file every week, keep the text of pages you archive, and sync settings and notes through Chrome. Sync needs the same extension ID on both computers, so it works with the store version, not with a copy loaded from source. **Tidy** can send tabs to Chrome's reading list, and any group can be saved as a plain web page of links.
 
-**The rest.** **Insights** shows the week in numbers and which sites hold the most tabs. **Search by meaning** shows the keyword matches, then asks Chrome's built-in model which of them are actually about what you typed and puts those first, falling back to related words if it will not rank. Where Chrome has no model it says so and shows the keyword matches. **Explain this video** appears in the popup on YouTube: it asks Chrome's partner Gemini, through your own API key, which models and repositories the video names, then links each one to its Hugging Face or GitHub page. It is off until you add a key in Settings. **Save transcript** writes the video's captions, with timestamps, to Downloads, or a Gemini summary when the video has none. Clippings carry the site, the date and time, a word count and a screenshot. In the dashboard, **Pages to a folder** saves every selected page as its own Markdown file, with its pictures, into one folder you can move or zip. To jump back to the tab you were just on, give **Go back to the tab you were just on** a shortcut at `chrome://extensions/shortcuts`.
+**The rest.** **Insights** shows the week in numbers and which sites hold the most tabs. **Search by meaning** shows the keyword matches, then asks Chrome's built-in model which of them are actually about what you typed and puts those first, falling back to related words if it will not rank. Where Chrome has no model it says so and shows the keyword matches. **Explain this video** appears in the popup on YouTube: it asks Google's Gemini, through your own API key, which models and repositories the video names, then links each one to its Hugging Face or GitHub page, and leaves a name unlinked rather than guessing when neither has it. It is off until you add a key in **Settings**, where you also pick the model; an optional GitHub token raises the lookup limit. Results are kept, so a second visit to the same video costs nothing; **Run again** asks afresh, and **Copy as Markdown** takes the list away. **Save transcript** writes the video's captions, timestamps and all, to `Downloads/tab-haven/video/`, or a labelled Gemini summary when the video has no captions; the first save asks for access to YouTube, and writing the file needs the downloads permission that saving a page asks for. Clippings carry the site, the date and time, a word count and a screenshot. In the dashboard, **Pages to a folder** saves every selected page as its own Markdown file, with its pictures, into one folder you can move or zip. To jump back to the tab you were just on, give **Go back to the tab you were just on** a shortcut at `chrome://extensions/shortcuts`.
 
 ## Interlude: the right-click shortcuts
 
@@ -295,12 +295,14 @@ Change the first four at `chrome://extensions/shortcuts`, and look there if one 
 | `contextMenus` | The right-click menu items |
 | `activeTab`, `scripting` | Saving a page as Markdown, copying a group's links, and reading page text if you opt in to that |
 | `history`, `bookmarks` | Optional: searching them, and mirroring, cleaning and organizing bookmarks |
-| `downloads` | Optional: putting a saved page's pictures in a folder beside it |
-| Website access | Optional: coloring tabs, saving pictures with a page, page text search, link checks, saving several pages at once, and the sites you let Thuon use |
+| `downloads` | Optional: saved pages and their pictures, video notes, and the weekly backup |
+| `readingList` | Optional: sending tabs to Chrome's reading list |
+| Website access | Optional: coloring tabs, reading pictures for a saved page, page text search, link checks, saving several pages at once, and the sites you let Thuon use |
+| Google, Hugging Face, GitHub | Optional: **Explain this video** and transcript summaries |
 | `localhost`, `127.0.0.1` | Where Thuon's page lives, so it can talk to the extension |
 | `debugger` | Only if you opt in to memory measurement |
 
-No analytics, no servers, and your tab list isn't sent anywhere. If you allow a site for Thuon, the text of that page goes to Thuon when it asks. The only network requests it makes are to show favicons from the address Chrome reports, to check links when you ask, and to ask GitHub about updates when you press the button (that request names the commit you're on, nothing about you or your tabs).
+No analytics, no accounts, and no server of its own; your tab list is not sent anywhere. If you allow a site for Thuon, the text of that page goes to Thuon when it asks. Otherwise it makes network requests only when you ask it to: favicons from the address Chrome reports, link checks, the update check (which names the commit you are on and nothing else), pictures fetched for a page you are saving, and the Google, Hugging Face and GitHub lookups behind **Explain this video** and video summaries. None of that runs until the matching feature is switched on and used.
 
 The formal version is in the [privacy policy](PRIVACY.md).
 
@@ -309,40 +311,47 @@ Everything lives unencrypted in your Chrome profile. **Remove the extension and 
 ## Appendix D: The fine print, cheerfully
 
 - Close still means close. If there's any doubt, archive. Snapshots are a net, not a time machine.
-- The archive doesn't travel. The mirror syncs links, and everything else moves by backup file.
+- The archive doesn't travel. Settings and notes can sync through Chrome, the mirror syncs links, and the rest moves by backup file.
 - There are no CPU or total memory figures, because Chrome's tab APIs don't share them.
+- **Explain this video** spends your own Gemini quota: one call per video until you press **Run again**, and nothing is sent until you click it with a key saved. The free tier covers about 8 hours of video a day and needs no billing.
 - Age belongs to the page, so two tabs showing the same address share a first-seen date.
 - The robot is unproven. Topic grouping has only been tested with a stand-in model, and where Chrome's model is unavailable the button tells you.
 
 ## For tinkerers
 
 ```sh
-npm test                 # logic checks
+npm test                 # logic checks: 289 of them
 npm run test:browser     # real browser; needs Python playwright and its Chromium
+python3 tests/stress.py  # 400 tabs, every address must survive; TABS=1000 for more
 npm run package          # Web Store zip in dist/, without the debugger option or Update button
 npm run store            # Web Store status; "-- publish" releases (needs your own store credentials)
 ```
 
-The logic checks cover address cleanup, duplicates, rules, ages, auto-archive choices, search ranking, snooze times, ordering, export and import, bookmarks, packaging and the permission toggle. They fail if `manifest.json` still has `debugger` in it, so run `npm run memory:off` before committing.
+The logic checks cover address cleanup and duplicates, rules, ages, auto-sleep and auto-archive choices, triage and snooze times, search ranking, ordering, export and import, bookmarks, tab colors, subgroups, snapshots, topic grouping, video links, page saving, packaging and the permission toggle. They fail if `manifest.json` still has `debugger` in it, so run `npm run memory:off` before committing.
 
-The browser test can't accept permission prompts or type in the address bar, and it doesn't wait around for hourly or daily timers. Those need a human.
+The browser tests (37 checks) drive the real extension. They cannot accept permission prompts or type in the address bar, and they do not wait around for hourly or daily timers. Those need a human.
 
 | File | What's inside |
 |------|---------------|
 | `shared.js`, `core.js` | Pure logic used everywhere, including the tests |
-| `background.js` | Service worker: tab actions, auto-sleep, rules, memory readings |
+| `background.js` | Service worker: tab actions, auto-sleep, rules, memory readings, message routing |
 | `features.js`, `db.js` | Archive, search, snooze, snapshots, opt-in features and the local database |
+| `insights.js`, `habits.js`, `keep.js` | Tidy, history, backup, sync, reading list and the smaller background helpers |
 | `menus.js`, `page-markdown.js` | Right-click menus and the page to Markdown converter |
 | `agent*.js`, `agent.html`, `thuon-bridge.js` | Agent control for Thuon |
+| `video.js`, `video-links.js` | Gemini calls and link resolution for Explain this video and transcript summaries |
 | `update-ui.js` | Update check and reload |
-| `organizer.js`, `bookmarks-ui.js` | Bookmark mirror, organizer and folder browser |
+| `organizer.js`, `bookmarks-ui.js`, `linkcheck.js` | Bookmark mirror, organizer, folder browser and link checks |
 | `dashboard.*`, `popup.*` | The big table and the little window |
-| `theme.css`, `palette.js` | Light and dark colours, and the command box |
+| `theme.css`, `palette.js`, `ui.js` | Light and dark colours, the command box and shared page helpers |
 | `export-ui.js`, `topics-ui.js`, `sort-ui.js`, `group-ui.js` | Export, topic grouping, sorting and add-to-group |
-| `library.*`, `sidepanel.*` | Library and side panel |
+| `colors.js`, `tab-color.js`, `color.html`, `color.js` | The colored dot and its picker page |
+| `subgroups.js`, `subgroup.html`, `subgroup.js` | Subgroup naming and its small dialog |
+| `library.*`, `sidepanel.*`, `welcome.html` | Library, side panel and the welcome tour |
 | `tools/package.js`, `tools/publish.js` | Store build and release script |
 | `tools/memory-permission.js` | Adds or removes the `debugger` permission |
-| `docs/research/` | Why things are the way they are |
+| `tests/` | Logic checks, browser tests and the stress test |
+| `docs/research/`, `docs/design/` | Why things are the way they are, and the specs they were built from |
 
 ## License
 
