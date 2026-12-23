@@ -190,7 +190,7 @@ All of these live in the **Library**.
 
 **The rest.** **Insights** shows the week in numbers and which sites hold the most tabs. **Search by meaning** shows the keyword matches, then asks Chrome's built-in model which of them are actually about what you typed and puts those first, falling back to related words if it will not rank. Where Chrome has no model it says so and shows the keyword matches.
 
-**Explain this video** appears in the popup on YouTube: it asks Google's Gemini, through your own API key, which models and repositories the video names, then links each one to its Hugging Face or GitHub page, and leaves a name unlinked rather than guessing when neither has it. It is off until you add a key in **Settings**, where you also pick the model; an optional GitHub token raises the lookup limit. Results are kept, so a second visit to the same video costs nothing; **Run again** asks afresh, and **Copy as Markdown** takes the list away. **Save transcript** writes the video's captions, timestamps and all, to `Downloads/tab-haven/video/`, or a labelled Gemini summary when the video has no captions; the first save asks for access to YouTube, and writing the file needs the downloads permission that saving a page asks for. Clippings carry the site, the date and time, a word count and a screenshot. In the dashboard, **Pages to a folder** saves every selected page as its own Markdown file, with its pictures, into one folder you can move or zip. To jump back to the tab you were just on, give **Go back to the tab you were just on** a shortcut at `chrome://extensions/shortcuts`.
+**Explain this video** appears in the popup on YouTube: it asks Google's Gemini, through your own API key, which models and repositories the video names, then links each one to its Hugging Face or GitHub page, and leaves a name unlinked rather than guessing when neither has it. It is off until you add a key in **Settings**, where you also pick the model; an optional GitHub token raises the lookup limit. Results are kept for 30 days, so a second visit to the same video costs nothing; **Run again** asks afresh, and **Copy as Markdown** takes the list away. **Save transcript** writes the video's captions, timestamps and all, to `Downloads/tab-haven/video/`, or a labelled Gemini summary when the video has no captions; the first save asks for access to YouTube and for downloads. Clippings carry the site, the date and time, a word count and a screenshot. In the dashboard, **Pages to a folder** saves every selected page as its own Markdown file, with its pictures, into one folder you can move or zip. To jump back to the tab you were just on, give **Go back to the tab you were just on** a shortcut at `chrome://extensions/shortcuts`.
 
 ## Interlude: the right-click shortcuts
 
@@ -231,7 +231,7 @@ The rules are strict on purpose. Only pages served from Thuon's address (`127.0.
 
 **Export links**, under **Tools**, hands you the addresses of all your tabs, the selected ones, the ones currently shown or a single group. Take them as a plain list, Markdown or JSON, copied to the clipboard or saved to a file. The side panel can copy or save any group, and the Library can export the archive.
 
-For the whole household, **Library > Settings > Backup** saves your settings, archive, notes and snoozed tabs to one file and reads it back. Importing keeps any note you already have for a page, moves snoozed tabs whose time has passed into the archive instead of opening them, and never switches on page text search, auto-archive or memory measurement behind your back.
+For the whole household, **Library > Settings > Backup** saves your settings, archive, notes and snoozed tabs to one file and reads it back. Importing keeps any note you already have for a page, moves snoozed tabs whose time has passed into the archive instead of opening them, and never switches on page text search, auto-sleep, auto-archive or memory measurement behind your back.
 
 ### Saving a whole page
 
@@ -315,23 +315,24 @@ Everything lives unencrypted in your Chrome profile. **Remove the extension and 
 - Close still means close. If there's any doubt, archive. Snapshots are a net, not a time machine.
 - The archive doesn't travel. Settings and notes can sync through Chrome, the mirror syncs links, and the rest moves by backup file.
 - There are no CPU or total memory figures, because Chrome's tab APIs don't share them.
-- **Explain this video** spends your own Gemini quota: one call per video until you press **Run again**, and nothing is sent until you click it with a key saved. The free tier covers about 8 hours of video a day and needs no billing.
+- **Explain this video** spends your own Gemini quota: one call per video, kept for 30 days, and nothing is sent until you click it with a key saved. The free tier covers about 8 hours of video a day and needs no billing.
 - Age belongs to the page, so two tabs showing the same address share a first-seen date.
 - The robot is unproven. Topic grouping has only been tested with a stand-in model, and where Chrome's model is unavailable the button tells you.
 
 ## For tinkerers
 
 ```sh
-npm test                 # logic checks: 289 of them
+npm test                 # logic checks: 295 of them
+npm run lint             # ESLint; the shared global scope keeps no-undef off
 npm run test:browser     # real browser; needs Python playwright and its Chromium
 python3 tests/stress.py  # 400 tabs, every address must survive; TABS=1000 for more
 npm run package          # Web Store zip in dist/, without the debugger option or Update button
 npm run store            # Web Store status; "-- publish" releases (needs your own store credentials)
 ```
 
-The logic checks cover address cleanup and duplicates, rules, ages, auto-sleep and auto-archive choices, triage and snooze times, search ranking, ordering, export and import, bookmarks, tab colors, subgroups, snapshots, topic grouping, video links, page saving, packaging and the permission toggle. They fail if `manifest.json` still has `debugger` in it, so run `npm run memory:off` before committing.
+The extension has no runtime dependencies; `npm install` is only for the linter. The logic checks cover address cleanup and duplicates, rules, ages, auto-sleep and auto-archive choices, triage and snooze times, search ranking, ordering, export and import, bookmarks, tab colors, subgroups, snapshots, topic grouping, video links, page saving, packaging and the permission toggle. They fail if `manifest.json` still has `debugger` in it, so run `npm run memory:off` before committing.
 
-The browser tests (37 checks) drive the real extension. They cannot accept permission prompts or type in the address bar, and they do not wait around for hourly or daily timers. Those need a human.
+The browser tests (37 checks) drive the real extension. They cannot accept permission prompts or type in the address bar, and they do not wait around for hourly or daily timers. Those need a human. GitHub Actions runs the lint and logic checks on every push and pull request.
 
 | File | What's inside |
 |------|---------------|
@@ -353,6 +354,7 @@ The browser tests (37 checks) drive the real extension. They cannot accept permi
 | `tools/package.js`, `tools/publish.js` | Store build and release script |
 | `tools/memory-permission.js` | Adds or removes the `debugger` permission |
 | `tests/` | Logic checks, browser tests and the stress test |
+| `eslint.config.js`, `.github/workflows/` | Lint rules and the CI that runs them with the logic checks |
 | `docs/research/`, `docs/design/` | Why things are the way they are, and the specs they were built from |
 
 ## License

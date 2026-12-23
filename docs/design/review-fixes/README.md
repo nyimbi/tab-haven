@@ -41,7 +41,7 @@
 
 Rollback: one commit per tranche. The rekey is safe to repeat.
 
-### Review log
+### Review log: the plan
 
 1. First round: `permissions.request` must run before any await, so the Agent page computes the target origin on refresh, not on click.
 2. Second round: `parseBackup` must keep the new snooze fields, or a backup drops them.

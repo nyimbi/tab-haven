@@ -1,15 +1,21 @@
 {
   "name": "tab-haven",
-  "version": "0.7.0",
+  "version": "0.9.0",
   "private": true,
   "license": "MIT",
   "description": "Chrome extension: search, group, sort, sleep, and dedupe tabs.",
   "scripts": {
     "test": "node tests/run.js",
+    "lint": "eslint .",
     "test:browser": "python3 tests/e2e.py",
     "package": "node tools/package.js",
     "store": "node tools/publish.js",
     "memory:on": "node tools/memory-permission.js on",
     "memory:off": "node tools/memory-permission.js off"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
+    "globals": "^16.5.0"
   }
 }
