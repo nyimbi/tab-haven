@@ -94,7 +94,8 @@
   const chosen = () => archive.filter((e) => picked.has(e.id));
   $('archive-filter').addEventListener('input', renderArchive);
   $('archive-all').addEventListener('change', (e) => {
-    shown.forEach((x) => (e.target.checked ? picked.add(x.id) : picked.delete(x.id)));
+    // Only the rows that are actually on screen, not a filtered thousand behind them.
+    shown.slice(0, 300).forEach((x) => (e.target.checked ? picked.add(x.id) : picked.delete(x.id)));
     renderArchive();
   });
   $('archive-list').addEventListener('change', (e) => {
@@ -308,19 +309,27 @@
     const targets = marks.slice(0, 500);
     const flagged = [];
     let done = 0;
-    await window.checkLinks(targets, checking.signal, (item, result) => {
-      done += 1;
-      if (result.verdict === 'dead' || result.verdict === 'unreachable') flagged.push({ ...item, ...result });
-      $('bm-status').textContent = 'Checked ' + done + ' of ' + targets.length + ', ' + flagged.length + ' look broken.';
-    });
-    const stopped = checking.signal.aborted;
-    checking = null;
-    $('bm-stop').hidden = true;
-    marks = flagged;
-    markPicked.clear();
-    $('bm-all').checked = false;
-    $('bm-status').textContent = (stopped ? 'Stopped. ' : 'Done. ') + flagged.length + ' of ' + done + ' checked look broken.';
-    renderMarks();
+    try {
+      await window.checkLinks(targets, checking.signal, (item, result) => {
+        done += 1;
+        // Keep the whole list and annotate it; dropping the unchecked rows loses bookmarks
+        // the owner never saw a verdict for.
+        item.verdict = result.verdict;
+        item.status = result.status;
+        if (result.verdict === 'dead' || result.verdict === 'unreachable') flagged.push(item);
+        $('bm-status').textContent = 'Checked ' + done + ' of ' + targets.length + ', ' + flagged.length + ' look broken.';
+      });
+      const stopped = checking.signal.aborted;
+      markPicked.clear();
+      $('bm-all').checked = false;
+      $('bm-status').textContent = (stopped ? 'Stopped. ' : 'Done. ') + flagged.length + ' of ' + done + ' checked look broken.';
+    } catch (e) {
+      $('bm-status').textContent = 'The check failed: ' + ((e && e.message) || e);
+    } finally {
+      checking = null;
+      $('bm-stop').hidden = true;
+      renderMarks();
+    }
   });
   $('bm-stop').addEventListener('click', () => { if (checking) checking.abort(); });
 
@@ -341,9 +350,10 @@
     if (r.error) toast(r.error);
     await loadSettings();
   }
+  let pendingSave = Promise.resolve();
   document.querySelectorAll('[data-setting]').forEach((el) => el.addEventListener('change', () => {
     const value = el.type === 'checkbox' ? el.checked : el.tagName === 'TEXTAREA' ? lines(el.value) : el.value;
-    save({ [el.dataset.setting]: value });
+    pendingSave = save({ [el.dataset.setting]: value });
   }));
   $('aa-preview').addEventListener('click', async () => {
     const tabs = (await send({ type: 'autoArchivePreview' })).tabs || [];
@@ -351,6 +361,7 @@
       tabs.slice(0, 100).map((t) => '<li><div class="item-text">' + esc(t.title) + '<small>' + esc(t.url) + '</small></div></li>').join('');
   });
   $('aa-run').addEventListener('click', async () => {
+    await pendingSave; // The switch may have been ticked a moment ago.
     if (!config.autoArchiveEnabled) return toast('Turn auto-archive on first.');
     const r = await send({ type: 'runAutoArchive' });
     toast(r.error || 'Archived ' + r.archived + ' tabs.', r.archived ? r.batchId : null);
@@ -361,10 +372,12 @@
       e.target.checked = false;
       return;
     }
-    await save({ textIndexEnabled: on });
+    pendingSave = save({ textIndexEnabled: on });
+    await pendingSave;
     $('text-status').textContent = on ? 'On. Pages are saved as they load.' : 'Off. Saved text was deleted, apart from copies kept with archived pages.';
   });
   $('text-index').addEventListener('click', async () => {
+    await pendingSave;
     if (!config.textIndexEnabled) return void ($('text-status').textContent = 'Turn page text on first.');
     $('text-status').textContent = 'Indexing…';
     const r = await send({ type: 'indexAllTabs' });

@@ -134,6 +134,8 @@
     const el = refs.get(String(ref)) ||
       document.querySelector(`[data-thuon-ref="${CSS.escape(String(ref))}"]`);
     if (!el) return { ok: false, error: `unknown ref ${ref}: take a new snapshot` };
+    // The page may have replaced the node since the snapshot; a click on it would do nothing.
+    if (!el.isConnected) return { ok: false, error: `${ref} is gone: take a new snapshot` };
     if (el.disabled) return { ok: false, error: `${ref} is disabled` };
     if (isSensitive(el) && ['fill', 'type', 'select'].includes(action)) {
       return { ok: false, handoff: true, error: 'refusing to type credentials - the owner must do it' };

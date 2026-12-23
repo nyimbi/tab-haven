@@ -70,7 +70,7 @@ const revision = (version, state) => ({ state, distributionChannels: [{ crxVersi
   ck('publish uploads then submits', r.actions === 'token,fetchStatus,upload,publish' && !r.error && gated === 1, r.actions + r.error);
   ck('upload sends the zip', calls[2].body === 'zipbytes' && calls[2].url.startsWith('/upload/v2/'), calls[2].url);
   ck('default publish type', JSON.parse(calls[3].body).publishType === 'DEFAULT_PUBLISH', calls[3].body);
-  r = await go(['publish', '--yes', '--staged']);
+  await go(['publish', '--yes', '--staged']);
   ck('staged publish type', JSON.parse(calls[3].body).publishType === 'STAGED_PUBLISH', calls[3].body);
 
   r = await go(['publish', '--yes'], {}, { upload: { uploadState: 'IN_PROGRESS' }, fetchStatus: [{}, { lastAsyncUploadState: 'IN_PROGRESS' }, { lastAsyncUploadState: 'SUCCEEDED' }] });

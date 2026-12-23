@@ -245,7 +245,7 @@
   // Imported files are untrusted: keep only known fields and reopenable URLs.
   function parseBackup(text) {
     let data;
-    try { data = JSON.parse(text); } catch (e) { throw new Error('Not a JSON file.'); }
+    try { data = JSON.parse(text); } catch (e) { throw new Error('Not a JSON file.', { cause: e }); }
     if (!data || data.app !== 'tab-haven' || data.version !== 1) throw new Error('Not a Tab Haven backup.');
     const rows = (list) => (Array.isArray(list) ? list : []).filter((r) => r && isArchivable(r.url));
     const str = (v) => (typeof v === 'string' ? v : '');
@@ -258,7 +258,8 @@
       archive: rows(data.archive).map((r, i) => ({
         ...base(r, i, 'import-a'), groupTitle: str(r.groupTitle), groupColor: str(r.groupColor), groupKey: str(r.groupKey), pinned: !!r.pinned,
         firstSeen: num(r.firstSeen), lastUsed: num(r.lastUsed), archivedAt: num(r.archivedAt),
-        reason: str(r.reason) || 'manual', batchId: str(r.batchId) || 'import'
+        reason: str(r.reason) || 'manual', batchId: str(r.batchId) || 'import',
+        parentId: str(r.parentId), windowId: num(r.windowId)
       })),
       notes: rows(data.notes).map((r) => ({ key: urlKey(r.url), url: r.url, note: str(r.note), at: num(r.at) })).filter((n) => n.note),
       highlights: rows(data.highlights).map((r, i) => ({ id: str(r.id) || 'import-h' + i, url: r.url, title: str(r.title) || r.url, text: str(r.text), at: num(r.at) })).filter((h) => h.text),
@@ -267,7 +268,8 @@
         return { id: str(p.id) || 'import-p' + i, name: str(p.name) || 'Project', at: num(p.at), windows, count: windows.reduce((n, w) => n + w.tabs.length, 0) };
       }),
       snoozed: rows(data.snoozed).filter((r) => num(r.wakeAt) > 0).map((r, i) => ({
-        ...base(r, i, 'import-s'), wakeAt: r.wakeAt, pinned: !!r.pinned, groupTitle: str(r.groupTitle), groupColor: str(r.groupColor), groupKey: str(r.groupKey)
+        ...base(r, i, 'import-s'), wakeAt: r.wakeAt, pinned: !!r.pinned, groupTitle: str(r.groupTitle), groupColor: str(r.groupColor), groupKey: str(r.groupKey),
+        windowId: num(r.windowId)
       }))
     };
   }
@@ -611,7 +613,7 @@
     const kind = m[1].toLowerCase();
     if (kind === 'svg+xml') return 'svg';
     if (!Object.hasOwn(PICTURES, kind) || !/;base64$/i.test(m[2])) return '';
-    let head = '';
+    let head;
     try { head = atob(data.slice(m[0].length, m[0].length + 16)); } catch (e) { return ''; }
     if (!head.startsWith(PICTURES[kind])) return '';
     return { jpeg: 'jpg', 'x-icon': 'ico', 'vnd.microsoft.icon': 'ico' }[kind] || kind;

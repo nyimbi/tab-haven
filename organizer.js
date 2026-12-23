@@ -128,7 +128,7 @@ async function journal(label, work) {
   return { count, opId: op.steps.length ? op.id : null };
 }
 
-const atIndex = (call, details) => call(details).catch(() => { const { index, ...rest } = details; return call(rest); });
+const atIndex = (call, details) => call(details).catch(() => { const rest = { ...details }; delete rest.index; return call(rest); });
 
 function undoBookmarks(opId) {
   return bookmarkQueue(async () => {

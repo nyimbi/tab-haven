@@ -377,8 +377,12 @@ async function measureHeapForTab(id) {
   if (tab.discarded) return { error: 'Sleeping' };
   if (!TH.isMeasurableUrl(tab.url)) return { error: 'Internal page' };
   const target = { tabId: id };
-  await withTimeout(chrome.debugger.attach(target, '1.3'), HEAP_TIMEOUT_MS);
+  const attaching = chrome.debugger.attach(target, '1.3');
+  let finished = false;
+  // A timeout does not cancel the attach; if it lands late, detach it so the banner does not stay.
+  attaching.then(() => { if (finished) chrome.debugger.detach(target).catch(() => {}); }).catch(() => {});
   try {
+    await withTimeout(attaching, HEAP_TIMEOUT_MS);
     const command = (method) => withTimeout(chrome.debugger.sendCommand(target, method), HEAP_TIMEOUT_MS);
     // Chrome rejects Runtime.getHeapUsage from extensions; Performance metrics are allowed.
     await command('Performance.enable');
@@ -388,6 +392,7 @@ async function measureHeapForTab(id) {
     if (typeof usedSize !== 'number') return { error: 'Chrome returned no heap metric' };
     return { usedSize, totalSize: value('JSHeapTotalSize'), url: tab.url, measuredAt: Date.now() };
   } finally {
+    finished = true;
     await chrome.debugger.detach(target).catch(() => {});
   }
 }
@@ -437,8 +442,9 @@ async function sleepDuplicates(strategy, scopeTabIds, alwaysSnapshot) {
 
   if (toClose.length === 0) return { closed: 0 };
   await snapshotBeforeClose(toClose.length, alwaysSnapshot);
-  await chrome.tabs.remove(toClose);
-  return { closed: toClose.length };
+  // One tab may have closed since the list was read; close the rest rather than none.
+  const closed = await removeTabs(toClose);
+  return { closed: closed.length };
 }
 
 chrome.runtime.onInstalled.addListener(async () => {

@@ -147,7 +147,8 @@ async function videoSave(m) {
   let via = segments ? 'transcript' : '';
   if (!segments) {
     const { key, model } = await videoSecrets();
-    if (!key || !model || !(await videoPermission())) return { error: got.error || 'no-transcript' };
+    if (!key || !model) return { error: got.error || 'no-transcript' };
+    if (!(await videoPermission())) return { error: 'no-permission' };
     const out = await askGemini(TH.summaryRequest({ model, id, title: tab.title || '' }), key);
     if (out.error) return { error: out.error, message: out.message || '' };
     summary = out.text || '';

@@ -21,7 +21,8 @@
   const ORIGINS_KEY = 'thAgentOrigins';
   const DEFAULT_ORIGINS = ['http://127.0.0.1:5111', 'http://localhost:5111'];
   const PAGE_OPS = new Set(['status', 'snapshot', 'act', 'list_sites', 'set_paused']);
-  // Saving is a write, not a read: the content comes from pages Thuon has already been allowed to read.
+  // Saving is a write, not a read. save_page and save_video use the site allow list; save_pages
+  // may name tabs Thuon cannot read (the design's one widening) and returns paths and counts only.
   const SAVE_OPS = new Set(['save_page', 'save_video', 'save_pages', 'save_text']);
 
   async function readSites() {
@@ -224,7 +225,13 @@
       case 'act': return call('act', params);
       case 'status': {
         // The Agent page names the tab it is about; Thuon means the one in front.
-        const tab = params.tabId && isOwn(sender) ? await chrome.tabs.get(params.tabId) : await activeTab();
+        let tab;
+        try {
+          tab = params.tabId && isOwn(sender) ? await chrome.tabs.get(params.tabId) : await activeTab();
+        } catch (e) {
+          // No web tab is open, but the pause switch is still the owner's business.
+          return { ok: false, origin: '', reason: 'open a web page first', paused: await isPaused() };
+        }
         const origin = originOf(tab.url);
         const state = await siteState(origin);
         // A title is page content: a web page sees it only for a site it may read.

@@ -2,7 +2,6 @@
 
 // Dashboard selection bar: add the selected tabs to a new or existing tab group, or merge groups.
 (function () {
-  const TH = window.TH;
   const UI = window.UI;
   const $ = (id) => document.getElementById(id);
   const COLORS = ['blue', 'red', 'yellow', 'green', 'pink', 'purple', 'cyan', 'orange', 'grey'];

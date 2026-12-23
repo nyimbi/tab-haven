@@ -88,6 +88,8 @@ const ids = (list) => list.map((t) => t.id).join();
   ck('API errors become codes and a reply becomes text',
     TH.readGemini({ error: { code: 401, message: 'bad key' } }).error === 'key' && TH.readGemini({ error: { code: 429 } }).error === 'quota' &&
     TH.readGemini({ candidates: [{ content: { parts: [{ text: '{"items":[]}' }] } }] }).text === '{"items":[]}' && TH.readGemini({}).error === 'empty');
+  ck('a 400 for a bad key reads as a key problem, not a video problem',
+    TH.readGemini({ error: { code: 400, message: 'API key not valid. Please pass a valid API key.', status: 'INVALID_ARGUMENT', details: [{ reason: 'API_KEY_INVALID' }] } }).error === 'key');
   const calls = [];
   const resolved = await TH.resolveAll([{ name: 'Ollama', kind: 'tool', description: 'x' }, { name: 'Unknown Thing', kind: 'model', description: 'y' }], {
     sleep: async () => {},
@@ -106,6 +108,10 @@ const ids = (list) => list.map((t) => t.id).join();
   ck('notes carry the summary label and the timestamped transcript',
     notes.includes("Gemini's summary, not a transcript") && notes.includes('**00:12** A new model') && notes.startsWith('# Weekly AI'));
   ck('a summary-only note does not pretend to be a transcript', !TH.notesMarkdown({ title: 'T', url: 'u', summary: 'S' }).includes('## Transcript'));
+  ck('a summary keeps its paragraphs and bullets',
+    TH.notesMarkdown({ title: 'T', url: 'u', summary: '## Points\n- one\n- two' }).includes('## Points\n- one\n- two'));
+  ck('transcript segments stay on separate lines',
+    TH.notesMarkdown({ title: 'T', url: 'u', segments: [{ t: '0:01', text: 'a' }, { t: '0:02', text: 'b' }] }).includes('- **0:01** a\n- **0:02** b'));
   const sreq = TH.summaryRequest({ model: 'some-flash', id: 'dQw4w9WgXcQ', title: 'AI news' });
   ck('the summary request names the model and the video', sreq.url.endsWith('/models/some-flash:generateContent') && sreq.body.contents[0].parts[0].file_data.file_uri.endsWith('v=dQw4w9WgXcQ') && !sreq.body.generationConfig.responseJsonSchema);
   const back = TH.parseBackup(JSON.stringify({ app: 'tab-haven', version: 1, highlights: [{ url: 'https://a.com/', text: 'q' }, { url: 'javascript:1', text: 'x' }], projects: [{ name: 'P', windows: [{ tabs: [{ url: 'https://a.com/' }, { url: 'data:text/html,x' }] }] }] }));
@@ -129,6 +135,12 @@ const ids = (list) => list.map((t) => t.id).join();
   const snoozed = TH.parseBackup(JSON.stringify({ app: 'tab-haven', version: 1,
     snoozed: [{ url: 'https://a.com/', wakeAt: 5, pinned: true, groupTitle: 'Read', groupColor: 'red' }] })).snoozed[0];
   ck('a backup keeps snoozed pin and group', snoozed.pinned && snoozed.groupTitle === 'Read' && snoozed.groupColor === 'red', JSON.stringify(snoozed));
+  const placed = TH.parseBackup(JSON.stringify({ app: 'tab-haven', version: 1,
+    archive: [{ url: 'https://a.com/', reason: 'bookmark', parentId: '42', windowId: 7 }],
+    snoozed: [{ url: 'https://b.com/', wakeAt: 9, windowId: 8 }] }));
+  ck('a backup keeps bookmark folders and windows',
+    placed.archive[0].parentId === '42' && placed.archive[0].windowId === 7 && placed.snoozed[0].windowId === 8,
+    JSON.stringify(placed));
 
   const q = TH.serialQueue();
   const order = [];

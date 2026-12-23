@@ -16,10 +16,11 @@ const ck = (label, cond, extra) => {
 
 const store = {};
 let hostGranted = false;
+let tabsPresent = true;
 const activeTab = { id: 7, url: 'https://jobs.example.com/list', title: 'Jobs' };
 let sent = [];
 
-const chrome = {
+const fakeChrome = {
   storage: {
     local: {
       get: async (keys) => {
@@ -35,7 +36,7 @@ const chrome = {
     remove: async () => { hostGranted = false; return true; }
   },
   tabs: {
-    query: async () => [activeTab],
+    query: async () => (tabsPresent ? [activeTab] : []),
     get: async () => ({ id: 99, url: 'https://pay.example.com/', title: 'Secret' }),
     sendMessage: async (id, msg) => {
       sent.push(msg);
@@ -48,7 +49,7 @@ const chrome = {
   runtime: { getURL: (p) => 'chrome-extension://me/' + p }
 };
 
-const ctx = { self: null, chrome, URL, console, Date, JSON, Promise, setTimeout, String, Boolean, Object, Array };
+const ctx = { self: null, chrome: fakeChrome, URL, console, Date, JSON, Promise, setTimeout, String, Boolean, Object, Array };
 ctx.self = ctx;
 vm.createContext(ctx);
 vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'agent.js'), 'utf8'), ctx);
@@ -141,6 +142,10 @@ function call(op, params = {}, sender = OWN) {
   const peek = await call('status', { tabId: 99 }, thuon);
   ck('a page cannot pick a tab or read an unallowed title', peek.title === undefined && peek.tabId === undefined && !JSON.stringify(peek).includes('Secret'), JSON.stringify(peek));
   ck('the Agent page can pick a tab', (await call('status', { tabId: 99 })).title === 'Secret');
+  tabsPresent = false;
+  const noTab = await call('status', {});
+  ck('status still reports the pause with no web tab', noTab.ok === false && noTab.paused === true, JSON.stringify(noTab));
+  tabsPresent = true;
   await call('set_paused', { paused: false });
   sent = [];
   await call('snapshot', {}, thuon);

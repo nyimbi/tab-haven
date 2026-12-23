@@ -28,14 +28,15 @@ async function lastWebTab() {
 
 async function refresh() {
   const tab = await lastWebTab();
-  const status = tab ? await send('status', { tabId: tab.id }) : { ok: true, origin: '', reason: 'open a web page first' };
+  // Ask even without a web tab: the pause switch belongs to the owner, not to any page.
+  const status = await send('status', tab ? { tabId: tab.id } : {});
   current = (status && status.origin) || '';
+  $('paused').checked = Boolean(status && status.paused);
   if (status && status.ok) {
     badge($('origin'), status.origin || 'not a web page', status.origin ? 'yes' : 'no');
     const state = status.allowed ? 'allowed' : (status.reason || 'not allowed');
     badge($('state'), state, status.allowed ? 'yes' : 'no');
     $('title').textContent = status.title || '';
-    $('paused').checked = Boolean(status.paused);
   }
   const sitesRes = await send('list_sites');
   const sites = (sitesRes && sitesRes.sites) || {};

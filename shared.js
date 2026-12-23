@@ -295,7 +295,7 @@
     const d = Math.floor(h / 24);
     if (d < 30) return d + 'd';
     const mo = Math.floor(d / 30);
-    if (mo < 12) return mo + 'mo';
+    if (d < 365) return mo + 'mo';
     const y = Math.floor(d / 365);
     return y + 'y';
   }
@@ -354,7 +354,6 @@
   function sortTabs(tabs, opts) {
     const key = (opts && opts.key) || 'lastAccessed';
     const dir = (opts && opts.dir) === 'asc' ? 1 : -1;
-    const now = (opts && opts.now) || Date.now();
     const firstSeen = (opts && opts.firstSeen) || {};
     const dupCounts = (opts && opts.dupCounts) || {};
 
@@ -364,7 +363,7 @@
     decorated.sort((A, B) => {
       const a = A.t;
       const b = B.t;
-      let c = 0;
+      let c;
       if (key === 'heap') {
         // Unmeasured tabs go last in both directions.
         const ha = heap[a.id] && heap[a.id].usedSize;

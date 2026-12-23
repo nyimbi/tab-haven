@@ -106,15 +106,35 @@ async function openProject(id) {
 }
 
 // ---------- rules from habit ----------
+// Tabs that joined a group while it had no name yet; a later rename can still teach us.
+// Session storage, not a Set, so a sleeping service worker does not forget them.
+const PENDING_KEY = 'thPendingUnnamed';
+async function pendingAdd(tabId) {
+  const { [PENDING_KEY]: map = {} } = await chrome.storage.session.get(PENDING_KEY);
+  if (map[tabId]) return;
+  map[tabId] = 1;
+  await chrome.storage.session.set({ [PENDING_KEY]: map });
+}
+async function pendingDrop(tabId) {
+  const { [PENDING_KEY]: map = {} } = await chrome.storage.session.get(PENDING_KEY);
+  if (!map[tabId]) return;
+  delete map[tabId];
+  await chrome.storage.session.set({ [PENDING_KEY]: map });
+}
 function learnGrouping(tabId) {
   return habitQueue(async () => {
     if (groupedByUs.delete(tabId)) return;
     const tab = await chrome.tabs.get(tabId).catch(() => null);
-    if (!tab || tab.incognito || tab.groupId === -1) return;
+    if (!tab || tab.incognito || tab.groupId === -1) { await pendingDrop(tabId); return; }
     const group = await chrome.tabGroups.get(tab.groupId).catch(() => null);
     const domain = TH.safeHostname(TH.tabUrl(tab)) && TH.getDomain(TH.tabUrl(tab));
     // A group named after the site teaches nothing.
-    if (!group || !group.title || !domain || group.title.toLowerCase() === domain) return;
+    if (!group || !group.title || !domain || group.title.toLowerCase() === domain) {
+      if (group && !group.title) await pendingAdd(tabId);
+      else await pendingDrop(tabId);
+      return;
+    }
+    await pendingDrop(tabId);
     const { thLearned = [] } = await chrome.storage.session.get('thLearned');
     const mark = tabId + ' ' + group.title;
     if (thLearned.includes(mark)) return;
@@ -176,12 +196,22 @@ async function sleepCollapsed(now) {
   const cfg = await readConfig();
   if (!cfg.sleepCollapsedEnabled) return { discarded: 0 };
   const { thCollapsed = {} } = await chrome.storage.session.get('thCollapsed');
+  const groups = await chrome.tabGroups.query({ collapsed: true });
+  // Timestamps live in session storage, which a browser restart clears. Start the clock for
+  // groups that are already folded instead of skipping them until someone folds them again.
+  const live = new Set(groups.map((g) => String(g.id)));
+  let changed = false;
+  for (const id of Object.keys(thCollapsed)) {
+    if (!live.has(id)) { delete thCollapsed[id]; changed = true; }
+  }
   let discarded = 0;
-  for (const group of await chrome.tabGroups.query({ collapsed: true })) {
-    if (!thCollapsed[group.id] || now - thCollapsed[group.id] < cfg.sleepCollapsedMinutes * 60000) continue;
+  for (const group of groups) {
+    if (!thCollapsed[group.id]) { thCollapsed[group.id] = now; changed = true; continue; }
+    if (now - thCollapsed[group.id] < cfg.sleepCollapsedMinutes * 60000) continue;
     const ids = (await chrome.tabs.query({ groupId: group.id })).filter((t) => !t.active && !t.audible && !t.discarded).map((t) => t.id);
     if (ids.length) discarded += (await discardTabs(ids)).discarded;
   }
+  if (changed) await chrome.storage.session.set({ thCollapsed });
   return { discarded };
 }
 
@@ -293,7 +323,16 @@ chrome.tabs.onUpdated.addListener((tabId, change) => {
   // A new group has no name until it is typed.
   if (change.groupId > -1) setTimeout(() => learnGrouping(tabId).catch(console.error), 4000);
 });
-chrome.tabGroups.onUpdated.addListener((group) => { noteCollapsed(group).catch(console.error); });
+chrome.tabGroups.onUpdated.addListener((group) => {
+  noteCollapsed(group).catch(console.error);
+  // A group named after its tabs joined it: now the habit can be learned.
+  if (group.title) {
+    chrome.storage.session.get(PENDING_KEY).then(({ [PENDING_KEY]: map = {} }) =>
+      chrome.tabs.query({ groupId: group.id }).then((tabs) =>
+        Promise.all(tabs.filter((t) => map[t.id]).map((t) => learnGrouping(t.id)))))
+      .catch(console.error);
+  }
+});
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === MINUTE_ALARM) sleepCollapsed(Date.now()).catch(console.error);
 });

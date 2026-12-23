@@ -50,6 +50,9 @@
   }
 
   const clean = (s, max) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim().slice(0, max);
+  // Prose that keeps its paragraphs and bullets, unlike a one-line label.
+  const tidy = (s, max) => String(s == null ? '' : s).replace(/\r\n?/g, '\n').replace(/[ \t]+/g, ' ')
+    .replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n').trim().slice(0, max);
 
   // The model's reply as a list of items: valid fields only, duplicates dropped.
   function parseItems(reply) {
@@ -227,10 +230,10 @@
   function notesMarkdown({ title, url, at, segments, summary }) {
     const lines = ['# ' + clean(title, 160), '', 'Source: <' + String(url || '').replace(/>/g, '%3E') + '>',
       'Saved: ' + new Date(at || Date.now()).toISOString().slice(0, 10), ''];
-    if (summary) lines.push('## Summary (Gemini\'s summary, not a transcript)', '', clean(summary, 8000), '');
+    if (summary) lines.push('## Summary (Gemini\'s summary, not a transcript)', '', tidy(summary, 8000), '');
     if (segments && segments.length) {
       lines.push('## Transcript', '');
-      for (const s of segments) lines.push((s.t ? '**' + clean(s.t, 20) + '** ' : '') + clean(s.text, 2000));
+      for (const s of segments) lines.push('- ' + (s.t ? '**' + clean(s.t, 20) + '** ' : '') + clean(s.text, 2000));
       lines.push('');
     }
     return lines.join('\n');
@@ -241,9 +244,14 @@
     if (!json || typeof json !== 'object') return { error: 'empty' };
     if (json.error) {
       const code = Number(json.error.code) || 0;
-      const kind = code === 401 || code === 403 ? 'key' : code === 404 ? 'model' : code === 429 ? 'quota' :
-        code >= 500 ? 'google' : code === 400 ? 'request' : 'unknown';
-      return { error: kind, message: clean(json.error.message, 300), code };
+      const message = String(json.error.message || '');
+      const reasons = (Array.isArray(json.error.details) ? json.error.details : []).map((d) => d && d.reason).filter(Boolean).join(' ');
+      // Google reports a bad, revoked or disabled key as a 400, not a 401.
+      const keyProblem = /API_KEY_INVALID|SERVICE_DISABLED|api[ _-]?key (?:is )?(?:not valid|expired|invalid)/i.test(message + ' ' + reasons);
+      const kind = keyProblem && (code === 400 || code === 403) ? 'key' :
+        code === 401 || code === 403 ? 'key' : code === 404 ? 'model' : code === 429 ? 'quota' :
+          code >= 500 ? 'google' : code === 400 ? 'request' : 'unknown';
+      return { error: kind, message: clean(message, 300), code };
     }
     if (json.promptFeedback && json.promptFeedback.blockReason) return { error: 'blocked' };
     const parts = ((json.candidates || [])[0] || {}).content || {};

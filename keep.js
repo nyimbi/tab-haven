@@ -6,7 +6,8 @@ const SYNC_PREFIX = 'thSync';
 // Small enough that a chunk of any characters fits Chrome's 8 KB item limit.
 const SYNC_CHUNK = 1300;
 // What this machine's owner agreed to stays on this machine.
-const LOCAL_ONLY = ['heapEnabled', 'textIndexEnabled', 'autoArchiveEnabled', 'bookmarkMirror', 'syncEnabled', 'autoBackupEnabled', 'offlineCopyEnabled'];
+const LOCAL_ONLY = ['heapEnabled', 'textIndexEnabled', 'autoSleepEnabled', 'autoSleepMinutes', 'sleepCollapsedEnabled',
+  'sleepCollapsedMinutes', 'autoArchiveEnabled', 'bookmarkMirror', 'syncEnabled', 'autoBackupEnabled', 'offlineCopyEnabled'];
 const syncQueue = TH.serialQueue();
 
 const base64 = (text) => {
@@ -90,12 +91,11 @@ function syncPull() {
     } catch (e) {
       return false;
     }
-    await chrome.storage.local.set({ thSynced: body });
     if (data.config) {
       const current = await readConfig();
       await applyConfig({ ...data.config, ...Object.fromEntries(LOCAL_ONLY.map((k) => [k, current[k]])) });
     }
-    return dataQueue(async () => {
+    const ahead = await dataQueue(async () => {
       const mine = await DB.all('notes');
       const { thNoteGone = {} } = await chrome.storage.local.get('thNoteGone');
       const merged = TH.mergeNotes(mine, thNoteGone, data.notes, gone);
@@ -110,6 +110,9 @@ function syncPull() {
       // Whether we hold something the other side has not seen.
       return syncBody(await readConfig(), merged.notes, merged.gone) !== body;
     });
+    // Only after the merge lands: a failure above must not mark the remote body as taken.
+    await chrome.storage.local.set({ thSynced: body });
+    return ahead;
   });
 }
 
@@ -122,7 +125,8 @@ async function readLater(tabIds) {
   const rows = (await reopenRows(tabIds || [])).filter((r) => /^https?:/.test(r.url));
   const done = [];
   for (const row of rows) {
-    const tab = await chrome.tabs.get(row.tabId);
+    const tab = await chrome.tabs.get(row.tabId).catch(() => null);
+    if (!tab) continue;
     try {
       if (!(await chrome.readingList.query({ url: row.url })).length) await chrome.readingList.addEntry({ url: row.url, title: tab.title || row.url, hasBeenRead: false });
       done.push(row);

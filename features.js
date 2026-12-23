@@ -629,7 +629,8 @@ async function arrangeGroup(groupId, order) {
   const start = members[0].index;
   for (const [i, id] of target.entries()) await chrome.tabs.move(id, { index: start + i });
   // Put back any tab that Chrome dropped from the group while moving it.
-  const lost = (await Promise.all(target.map((id) => chrome.tabs.get(id)))).filter((t) => t.groupId !== groupId).map((t) => t.id);
+  const lost = (await Promise.all(target.map((id) => chrome.tabs.get(id).catch(() => null))))
+    .filter((t) => t && t.groupId !== groupId).map((t) => t.id);
   ourGrouping(lost);
   if (lost.length) await chrome.tabs.group({ groupId, tabIds: lost });
   return { groupId, tabIds: before };
@@ -889,7 +890,8 @@ function undoAddToGroup(previous) {
     // Joining a group can shift tabs; settle positions, then drop any accidental membership.
     await place();
     for (const r of rows) {
-      if (!r.group && (await chrome.tabs.get(r.id)).groupId !== -1) await chrome.tabs.ungroup(r.id);
+      const tab = await chrome.tabs.get(r.id).catch(() => null);
+      if (tab && !r.group && tab.groupId !== -1) await chrome.tabs.ungroup(r.id).catch(() => {});
     }
     return { restored: rows.length };
   });

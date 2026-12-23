@@ -98,6 +98,7 @@ function loadTH(src) {
     ck('formatAge days', TH.formatAge(3 * 24 * 60 * 60 * 1000) === '3d');
     ck('formatAge months', TH.formatAge(60 * 24 * 60 * 60 * 1000) === '2mo');
     ck('formatAge years', TH.formatAge(400 * 24 * 60 * 60 * 1000) === '1y');
+    ck('formatAge 12 months stays months', TH.formatAge(360 * 24 * 60 * 60 * 1000) === '12mo');
     ck('formatAge null', TH.formatAge(null) === '-');
     ck('formatAge negative', TH.formatAge(-1) === '-');
 

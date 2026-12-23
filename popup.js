@@ -186,12 +186,18 @@
       const saver = byId('save-transcript');
       saver.hidden = false;
       saver.addEventListener('click', async () => {
-        // The ask must happen inside the click.
-        await chrome.permissions.request({ origins: ['https://www.youtube.com/*'] }).catch(() => false);
+        // The ask must happen inside the click. The note is a file, so downloads is needed too.
+        const asked = await chrome.permissions.request({ permissions: ['downloads'], origins: ['https://www.youtube.com/*'] })
+          .catch(() => false);
+        if (!asked && !(await chrome.permissions.contains({ permissions: ['downloads'] }))) {
+          els.meta.textContent = 'Saving a transcript needs downloads access.';
+          return;
+        }
         els.meta.textContent = 'Saving…';
         const r = await send({ type: 'videoSave', tabId: tab.id });
         els.meta.textContent = r.ok ? (r.via === 'transcript' ? 'Saved the transcript to ' : 'Saved a Gemini summary to ') + r.file :
-          r.error === 'no-transcript' ? 'This video has no captions, and no Gemini key is set to summarise it.' :
+          r.error === 'no-transcript' ? 'This video has no captions, and no Gemini key and model are set to summarise it.' :
+          r.error === 'no-permission' ? 'Saving a summary needs access to Google, Hugging Face and GitHub. Grant it in Library > Settings.' :
           r.error === 'no-youtube-permission' ? 'Saving a transcript needs access to YouTube for this site.' :
           r.error === 'not-video' ? 'This works on YouTube videos.' : 'Not saved: ' + (r.message || r.error);
       });

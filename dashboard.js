@@ -41,6 +41,7 @@
     filterType: 'all',
     query: '',
     renderToken: 0,
+    fetchToken: 0,
     heap: {},
     windowNumbers: new Map(),
     heapAvailable: false,
@@ -329,7 +330,9 @@
   }
 
   async function refresh() {
+    const token = ++state.fetchToken;
     const resp = await send({ type: 'getState' });
+    if (token !== state.fetchToken) return; // A newer refresh has already answered.
     if (!resp || resp.error) {
       console.error('Tab Haven: getState failed', resp && resp.error);
       return;

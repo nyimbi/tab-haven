@@ -9,12 +9,25 @@
     if (!opening) {
       opening = new Promise((resolve, reject) => {
         const req = indexedDB.open('tab-haven', 3);
+        let gone = false;
         req.onupgradeneeded = () => {
           for (const [name, keyPath] of Object.entries(STORES)) {
             if (!req.result.objectStoreNames.contains(name)) req.result.createObjectStore(name, { keyPath });
           }
         };
-        req.onsuccess = () => resolve(req.result);
+        // Another context holds an older version open. Without this the request waits forever.
+        req.onblocked = () => {
+          gone = true;
+          opening = null;
+          reject(new Error('The Tab Haven database is open in another tab. Reload that tab and try again.'));
+        };
+        req.onsuccess = () => {
+          const db = req.result;
+          if (gone) { db.close(); return; } // A late success after the refusal above.
+          // A newer build wants to upgrade: let it, and reopen on the next call.
+          db.onversionchange = () => { db.close(); opening = null; };
+          resolve(db);
+        };
         req.onerror = () => { opening = null; reject(req.error); };
       });
     }
@@ -25,7 +38,15 @@
     const db = await open();
     return new Promise((resolve, reject) => {
       const tx = db.transaction(store, mode);
-      const req = work(tx.objectStore(store));
+      let req;
+      try {
+        req = work(tx.objectStore(store));
+      } catch (e) {
+        // A throw after some requests were queued would otherwise commit half the work.
+        try { tx.abort(); } catch (_) { /* already done */ }
+        reject(e);
+        return;
+      }
       tx.oncomplete = () => resolve(req ? req.result : undefined);
       tx.onerror = () => reject(tx.error);
       tx.onabort = () => reject(tx.error);

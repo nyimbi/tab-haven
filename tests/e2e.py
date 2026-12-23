@@ -39,7 +39,7 @@ def find_chrome() -> str | None:
 
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
-	def log_message(self, *args) -> None:
+	def log_message(self, format, *args) -> None:
 		pass
 
 
@@ -51,7 +51,7 @@ def serve(root: str) -> tuple[http.server.ThreadingHTTPServer, str]:
 
 def build(tmp: str, memory: bool) -> str:
 	ext = f'{tmp}/ext-{memory}'
-	shutil.copytree(SRC, ext, ignore=shutil.ignore_patterns('.git', 'sources', 'dist', '__pycache__'))
+	shutil.copytree(SRC, ext, ignore=shutil.ignore_patterns('.git', 'sources', 'dist', '__pycache__', 'node_modules'))
 	path = Path(ext, 'manifest.json')
 	manifest = json.loads(path.read_text())
 	manifest['permissions'] += manifest.pop('optional_permissions')
@@ -230,6 +230,8 @@ async def check_auto_archive_and_triage(b: Browser, base: str) -> None:
 	await b.home.bring_to_front()
 	# Age one page by editing its stored record, as if last used a month ago.
 	library = await b.page('library.html#settings')
+	# Let the activation refreshes settle, or one can write the old age back over this edit.
+	await library.wait_for_timeout(500)
 	old = 'async u => { const old = Date.now() - 30 * TH.DAY; await THDB.put("ages", {key: TH.urlKey(u), firstSeen: old, lastUsed: old, reviewedAt: 0}) }'
 	await library.evaluate(old, base + '?stale')
 	await b.worker.evaluate('() => chrome.storage.session.set({thSessionStart: Date.now() + 3600000})')
@@ -804,6 +806,7 @@ async def check_updates(b: Browser, base: str) -> None:
 	b.errors[:] = [e for e in b.errors if '403' not in e]
 
 	await dash.click('#update-reload')
+	back = []
 	for _ in range(40):
 		await asyncio.sleep(0.5)
 		back = [p for p in b.ctx.pages if p.url.endswith('/dashboard.html') and not p.is_closed()]
@@ -1239,6 +1242,16 @@ async def check_agent(b: Browser, base: str) -> None:
 
 async def check_review_fixes(b: Browser, base: str) -> None:
 	ev = b.worker.evaluate
+	# A write that throws midway must not leave half of it committed.
+	atomic = await ev('''async () => {
+		await THDB.put('notes', {key: 'atomic-test', url: 'https://atomic.example/', note: 'keep'});
+		let threw = false;
+		try { await THDB.replace('notes', ['atomic-test'], null); } catch (e) { threw = true; }
+		const kept = await THDB.get('notes', 'atomic-test');
+		await THDB.delMany('notes', ['atomic-test']);
+		return { threw, kept: !!kept };
+	}''')
+	assert atomic['threw'] and atomic['kept'], atomic
 	tab = await b.open(base + 'story.html?fixes')
 	page = [p for p in b.ctx.pages if p.url.endswith('story.html?fixes')][0]
 	agent = await b.page('agent.html')
@@ -1323,6 +1336,7 @@ async def check_tab_color(b: Browser, base: str) -> None:
 		return '#' + [...g.getImageData(x, x, 1, 1).data.slice(0, 3)].map(v => v.toString(16).padStart(2, '0')).join('') }'''
 
 	async def shows(tab: int, color: str, x: int = 22) -> None:
+		got = ''
 		for _ in range(40):
 			got = await ev(pixel, [tab, x])
 			if got == color or (color == '' and got not in ('#ab12cd', '#1a73e8', '#188038', '#9334e6')):
@@ -1497,10 +1511,22 @@ async def check_organise(b: Browser, base: str) -> None:
 	await b.send({'type': 'setConfig', 'patch': {'sleepCollapsedEnabled': True, 'sleepCollapsedMinutes': 1}})
 	await ev('async g => chrome.tabGroups.update(g, {collapsed: true})', group)
 	await b.home.wait_for_timeout(500)
+	# A browser restart clears session storage; a folded group must still start its clock.
+	await ev('() => chrome.storage.session.remove("thCollapsed")')
 	assert (await b.send({'type': 'sleepCollapsed'}))['discarded'] == 0
 	slept = await b.send({'type': 'sleepCollapsed', 'now': int(time.time() * 1000) + 120000})
 	assert slept['discarded'] >= 2, slept
 	await b.send({'type': 'setConfig', 'patch': {'sleepCollapsedEnabled': False}})
+
+	# A group named after its tabs joined it still teaches the habit.
+	await ev('() => chrome.storage.local.remove("thHabits")')
+	late = [await b.open(f'{base}story.html?named{n}') for n in range(3)]
+	lateGroup = await ev('async i => chrome.tabs.group({tabIds: i})', late)
+	await b.home.wait_for_timeout(5000)
+	await ev('async g => chrome.tabGroups.update(g, {title: "Late"})', lateGroup)
+	await b.home.wait_for_timeout(1500)
+	tidy = await b.send({'type': 'tidy'})
+	assert any(s['group'] == 'Late' for s in tidy['suggestions']), tidy['suggestions']
 
 	await b.send({'type': 'closeTabs', 'tabIds': [t['id'] for t in await b.tabs() if '?o' in t['url']]})
 	latest = (await b.send({'type': 'history'}))['items'][0]
