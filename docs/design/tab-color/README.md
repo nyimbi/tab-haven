@@ -13,7 +13,7 @@
 - A choice made on a tab belongs to that tab. It survives reload, navigation and browser restart.
 - Rules on the color page (linked from Library settings): text or regular expression matched against the address, and a color. The first match wins. A color chosen on the tab beats every rule.
 - No color restores the site's own icon at once, without reloading.
-- Website access is asked for on first use. Without it only the current page can be marked, until it navigates.
+- Website access is asked for on first use. Without it only the current page can be marked, until it navigates. <!-- docs-qa: ignore SLOP010 reason="navigation is the domain term" -->
 - A tab that cannot be marked (Chrome pages, sleeping tabs) reports failure; a sleeping tab is marked when it wakes.
 
 **Acceptance.** Browser tests read the tab's `favIconUrl` pixels: menu choice, custom hex, rule, override over rule, reload, a page that rewrites its own icon, a cross-origin icon, a site with no icon, No color.

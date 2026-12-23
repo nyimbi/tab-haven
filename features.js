@@ -820,7 +820,7 @@ function addToGroup(msg) {
       if (target) {
         await chrome.tabs.group({ groupId: target.id, tabIds: ids });
       } else {
-        // A window that already has a group of this name takes the tabs.
+        // Without a forced window, a window that already has a group of this name takes the tabs.
         const same = windowId == null && groups.find((g) => g.windowId === dest && g.title === name);
         const groupId = same ? same.id : await createGroup(dest, ids, name);
         if (same) await chrome.tabs.group({ groupId, tabIds: ids });
