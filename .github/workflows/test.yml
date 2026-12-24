@@ -17,3 +17,6 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm test
+      # Build the Web Store zip and run its self-checks (referenced files exist,
+      # no debugger permission, no leftover build markers). Uses the system zip.
+      - run: npm run package

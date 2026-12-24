@@ -8,10 +8,22 @@
   let shown = [];
   let at = 0;
 
+  // Recently run commands float to the top, per page, so ⌘K + Enter becomes muscle memory.
+  const RECENT_KEY = 'thPaletteRecent';
+  const recents = () => { try { return JSON.parse(localStorage.getItem(RECENT_KEY) || '[]'); } catch (e) { return []; } };
+  const remember = (command) => {
+    if (command.tab) return;
+    localStorage.setItem(RECENT_KEY, JSON.stringify([command.name].concat(recents().filter((n) => n !== command.name)).slice(0, 5)));
+  };
+
   function filter() {
     const words = $('palette-input').value.toLowerCase().split(/\s+/).filter(Boolean);
     // Tabs only join in once something has been typed, so the commands are not drowned.
-    shown = all.filter((c) => (words.length || !c.tab) && words.every((w) => (c.name + ' ' + (c.hint || '')).toLowerCase().includes(w))).slice(0, 60);
+    const rank = new Map(recents().map((name, i) => [name, i]));
+    shown = all
+      .filter((c) => (words.length || !c.tab) && words.every((w) => (c.name + ' ' + (c.hint || '')).toLowerCase().includes(w)))
+      .sort((a, b) => ((a.tab ? 99 : rank.has(a.name) ? rank.get(a.name) : 99)) - ((b.tab ? 99 : rank.has(b.name) ? rank.get(b.name) : 99)))
+      .slice(0, 60);
     at = 0;
     const items = shown.map((c, i) => {
       const li = document.createElement('li');
@@ -35,6 +47,7 @@
     const command = shown[i];
     if (!command) return;
     $('palette').close();
+    remember(command);
     command.run();
   }
 

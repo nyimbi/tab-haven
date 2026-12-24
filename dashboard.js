@@ -158,6 +158,11 @@
     const on = state.visibleTabIds.filter((id) => state.selected.has(id)).length;
     els.checkMaster.checked = on > 0 && on === state.visibleTabIds.length;
     els.checkMaster.indeterminate = on > 0 && !els.checkMaster.checked;
+    // The dedupe button appears only when the selection holds duplicate tabs.
+    const dupesPicked = Array.from(state.selected).filter((id) => state.dupIds.has(id)).length;
+    const dedupe = $('act-dedupe');
+    dedupe.hidden = dupesPicked < 2;
+    dedupe.textContent = 'Keep one of each (' + dupesPicked + ' selected)';
     for (const box of els.body.querySelectorAll('.group-check')) {
       const ids = groupMembers(box.dataset.section);
       const picked = ids.filter((id) => state.selected.has(id)).length;
@@ -231,6 +236,7 @@
             '<span class="url-text" title="' + escapeHtml(url) + '">' + escapeHtml(url) + '</span>' +
             (tab.note ? '<span class="note-text">' + escapeHtml(tab.note) + '</span>' : '') +
           '</div>' +
+          '<button type="button" class="row-archive btn btn-small btn-ghost" data-row-archive="' + tab.id + '" title="Archive this tab (close and keep)">Archive</button>' +
         '</div>' +
       '</td>' +
       '<td class="col-domain"><span class="domain-text domain-link" data-filter-domain="' + escapeHtml(domain) + '" title="Filter to ' + escapeHtml(domain) + '">' + escapeHtml(domain) + '</span></td>' +
@@ -238,7 +244,9 @@
       '<td class="col-accessed"><span class="age-text" title="' + escapeHtml(fmtTime(lastAccessed)) + '">' + escapeHtml(relative(lastAccessed, now)) + '</span></td>' +
       '<td class="col-age"><span class="age-text" title="' + escapeHtml(fmtTime(firstSeen)) + '">' + escapeHtml(relative(firstSeen, now)) + '</span></td>' +
       heapCellHtml(tab) +
-      '<td class="col-status"><div class="badges">' + badgeHtml(tab) + '</div></td>' +
+      '<td class="col-status"><div class="badges">' + badgeHtml(tab) +
+        (tab.discarded && now - lastAccessed > TH.DAY ? '<span class="badge badge-stale" title="Slept for ' + escapeHtml(relative(lastAccessed, now)) + '; the page may be outdated">stale</span>' : '') +
+      '</div></td>' +
     '</tr>';
   }
 
@@ -367,8 +375,50 @@
     syncSortDirUi();
     syncFilterPills();
     updateStats();
+    void updateHealth(token);
     render();
     window.dispatchEvent(new Event('th-refreshed'));
+  }
+
+  // One grade for the whole browser: duplicates, sleeping tabs, budget excess and window sprawl.
+  async function updateHealth(token) {
+    const tabs = state.tabs;
+    const dupes = tabs.filter((t) => state.dupIds.has(t.id)).length;
+    const sleeping = tabs.filter((t) => t.discarded).length;
+    const eligible = tabs.filter((t) => !t.active && !t.pinned && !t.audible && !t.discarded);
+    const windows = state.windowNumbers.size;
+    const excess = ((await send({ type: 'budget' })) || {}).excess || 0;
+    if (token !== state.fetchToken) return;
+    const score = Math.max(0, Math.round(100
+      - Math.min(30, dupes * 4)
+      - Math.min(30, excess * 3)
+      - Math.min(20, sleeping)
+      - Math.min(10, Math.max(0, windows - 3) * 2)));
+    const grade = score >= 90 ? 'A' : score >= 75 ? 'B' : score >= 60 ? 'C' : score >= 40 ? 'D' : 'F';
+    $('health').hidden = tabs.length === 0;
+    const gradeEl = $('health-grade');
+    gradeEl.textContent = grade;
+    gradeEl.dataset.grade = grade;
+    const notes = [tabs.length + ' open'];
+    if (dupes) notes.push(dupes + ' duplicate' + (dupes === 1 ? '' : 's'));
+    if (sleeping) notes.push(sleeping + ' sleeping');
+    if (excess) notes.push(excess + ' over budget');
+    const verdict = grade === 'A' ? 'Tabs are in good shape.'
+      : grade === 'B' ? 'A little tidying would help.'
+      : grade === 'C' ? 'Worth a quick clean-up.'
+      : 'This needs attention.';
+    $('health-text').textContent = verdict + ' — ' + notes.join(' · ');
+    $('health-dupes').hidden = dupes === 0;
+    $('health-dupes').textContent = 'Close ' + dupes + ' duplicate' + (dupes === 1 ? '' : 's');
+    const sleepBtn = $('health-sleep');
+    sleepBtn.hidden = eligible.length === 0;
+    sleepBtn.textContent = 'Sleep ' + eligible.length + ' inactive';
+    sleepBtn.onclick = async () => {
+      const r = await send({ type: 'discardTabs', tabIds: eligible.map((t) => t.id) });
+      if (r && r.error) return toast(r.error);
+      toast('Slept ' + eligible.length + ' tab' + (eligible.length === 1 ? '' : 's') + '.');
+      await refresh();
+    };
   }
 
   function syncConfigUi() {
@@ -778,6 +828,7 @@
       refresh();
     });
     $('tools-open').addEventListener('click', () => openTools());
+    $('health-dupes').addEventListener('click', () => $('act-close-dupes').click());
     $('tools-close').addEventListener('click', () => els.tools.close());
     els.tools.addEventListener('click', (e) => { if (e.target === els.tools) els.tools.close(); });
     $('more-menu').addEventListener('click', (e) => { if (e.target.closest('button')) $('more-menu').hidePopover(); });
@@ -819,6 +870,12 @@
     list.push({ name: 'Layout: groups', run: () => setViewMode('groups') }, { name: 'Layout: plain list', run: () => setViewMode('list') });
     list.push({ name: 'Dashboard: tab groups first', run: () => setPlace('first') }, { name: 'Dashboard: tab groups last', run: () => setPlace('last') });
     list.push({ name: 'Tab strip: move groups to the start', run: () => placeStrip('first') }, { name: 'Tab strip: move groups to the end', run: () => placeStrip('last') });
+    list.push({ name: 'Resume: reopen the most recent snapshot', run: async () => {
+      const r = await send({ type: 'restoreLatestSnapshot' });
+      if (r.error) return toast(r.error);
+      toast('Reopened ' + r.opened + ' tabs from the latest snapshot.');
+      await refresh();
+    } });
     list.push({ name: 'Collapse all groups', run: () => fold(state.groups.map((g) => g.id), true) }, { name: 'Expand all groups', run: () => fold(state.groups.map((g) => g.id), false) });
     [['grouping-panel', 'Group tabs automatically'], ['export-panel', 'Export links'], ['sort-panel', 'Sort tabs within groups'], ['topic-panel', 'Group by topic']]
       .forEach(([id, label]) => list.push({ name: 'Tools: ' + label, run: () => openTools(id) }));
@@ -972,6 +1029,16 @@
 
     els.actSleep.addEventListener('click', () => { actOnSelected('discard'); });
     els.actClose.addEventListener('click', () => { actOnSelected('close'); });
+    $('act-dedupe').addEventListener('click', async () => {
+      // Only duplicates are in scope, so copies outside the selection are never touched.
+      const ids = getSelectedIds().filter((id) => state.dupIds.has(id));
+      if (ids.length < 2) return;
+      if (!confirm('Close the extra copies among the ' + ids.length + ' selected duplicates? One copy of each stays open, and a snapshot is saved first.')) return;
+      const r = await send({ type: 'sleepDuplicates', strategy: els.dupeStrategy.value || 'recent', tabIds: ids });
+      if (r && r.error) return toast(r.error);
+      toast('Closed ' + r.closed + ' extra cop' + (r.closed === 1 ? 'y' : 'ies') + '; one of each stays open.');
+      await refresh();
+    });
     els.actUngroup.addEventListener('click', () => { actOnSelected('ungroup'); });
 
     els.actCloseDupes.addEventListener('click', async () => {
@@ -995,6 +1062,15 @@
     });
 
     els.body.addEventListener('click', async (e) => {
+      const rowArchive = e.target.closest('[data-row-archive]');
+      if (rowArchive) {
+        const r = await send({ type: 'archiveTabs', tabIds: [Number(rowArchive.getAttribute('data-row-archive'))] });
+        if (r && r.error) return toast(r.error);
+        toast('Archived.', r && r.archived ? r.batchId : null);
+        await refresh();
+        return;
+      }
+
       const toggle = e.target.closest('[data-fold]');
       if (toggle) {
         const id = Number(toggle.dataset.fold);

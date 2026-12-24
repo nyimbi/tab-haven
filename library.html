@@ -11,29 +11,44 @@
 </head>
 <body class="lib">
   <a class="skip" href="#main">Skip to content</a>
-  <header>
-    <h1>Tab <span class="serif">Haven</span> Library</h1>
+  <aside class="rail">
+    <h1 class="rail-brand">Tab <span class="serif">Haven</span> <small>Library</small></h1>
     <nav aria-label="Library sections">
-      <button class="pill" data-nav="search">Search</button>
-      <button class="pill" data-nav="archive">Archive</button>
-      <button class="pill" data-nav="triage">Triage</button>
-      <button class="pill" data-nav="tidy">Tidy</button>
-      <button class="pill" data-nav="projects">Projects</button>
-      <button class="pill" data-nav="history">History</button>
-      <button class="pill" data-nav="insights">Insights</button>
-      <button class="pill" data-nav="timeline">Timeline</button>
-      <button class="pill" data-nav="highlights">Highlights</button>
-      <button class="pill" data-nav="snoozed">Snoozed</button>
-      <button class="pill" data-nav="snapshots">Snapshots</button>
-      <button class="pill" data-nav="bookmarks">Bookmarks</button>
-      <button class="pill" data-nav="settings">Settings</button>
-      <a class="pill" href="dashboard.html">Dashboard</a>
+      <div class="rail-group">
+        <span class="rail-heading">Find</span>
+        <button class="pill" data-nav="search">Search</button>
+        <button class="pill" data-nav="history">History</button>
+        <button class="pill" data-nav="highlights">Highlights</button>
+      </div>
+      <div class="rail-group">
+        <span class="rail-heading">Manage</span>
+        <button class="pill" data-nav="archive">Archive</button>
+        <button class="pill" data-nav="triage">Triage</button>
+        <button class="pill" data-nav="snoozed">Snoozed</button>
+        <button class="pill" data-nav="snapshots">Snapshots</button>
+        <button class="pill" data-nav="bookmarks">Bookmarks</button>
+      </div>
+      <div class="rail-group">
+        <span class="rail-heading">Understand</span>
+        <button class="pill" data-nav="insights">Insights</button>
+        <button class="pill" data-nav="timeline">Timeline</button>
+      </div>
+      <div class="rail-group">
+        <span class="rail-heading">Organize</span>
+        <button class="pill" data-nav="tidy">Tidy</button>
+        <button class="pill" data-nav="projects">Projects</button>
+      </div>
+      <div class="rail-group">
+        <span class="rail-heading">System</span>
+        <button class="pill" data-nav="settings">Settings</button>
+        <a class="pill" href="dashboard.html">Dashboard</a>
+      </div>
     </nav>
     <div class="toast" id="toast" role="status" hidden>
       <span id="toast-text"></span>
       <button id="toast-undo" class="btn btn-small" hidden>Undo</button>
     </div>
-  </header>
+  </aside>
 
   <main id="main" tabindex="-1">
     <section class="panel" data-view="search">
@@ -112,6 +127,10 @@
     </section>
 
     <section class="panel" data-view="snoozed" hidden>
+      <div class="inline-form">
+        <button id="snoozed-wake-due" class="btn btn-small">Wake all due</button>
+        <span class="muted" id="snoozed-status" role="status"></span>
+      </div>
       <ul id="snoozed-list" class="rows"></ul>
     </section>
 

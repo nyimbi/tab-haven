@@ -37,6 +37,8 @@ Tab Haven isn't on the Chrome Web Store, so you let it in through the side door:
 
 That's the whole ceremony. There's no build step, and you need Chrome 123 or later. A welcome page opens the first time with three things worth knowing and a link into your first tidy-up.
 
+Other Chromium browsers — Edge, Brave, Arc, Vivaldi — should load the same files, since Tab Haven uses no Chrome-only store services; only Chrome itself is tested. Firefox is another engine entirely (no tab groups or side panel APIs), so there is no Firefox build.
+
 ### Keeping up
 
 Press **Update** on the dashboard (or find **Updates** under the Library's settings). Tab Haven asks GitHub whether there's anything newer than the copy in your folder and lists what changed. It can't download files for you: run `git pull` in the folder, then press **Reload Tab Haven**. The extension restarts, your tabs, archive and settings stay put, and the page you were on comes back. Reload on its own is handy any time the files have changed.
@@ -49,7 +51,7 @@ A copy without a `.git` folder (a downloaded zip) can only compare version numbe
 
 | Room | How to get in | What happens there |
 |------|---------------|--------------------|
-| **Popup** | `Alt+Shift+T` or the toolbar icon | Quick search, a note box, **Dashboard** and **Archive this tab**, with everything else under **More**. On a YouTube page it also offers **Explain this video** and **Save transcript** |
+| **Popup** | `Alt+Shift+T` or the toolbar icon | Quick search, an optional note (fold it open to write one), **Archive this tab** and a snooze picker, with everything else under **Commands** (⌘K) and **More**. On a YouTube page it also offers **Explain this video** and **Save transcript** |
 | **Dashboard** | `Alt+Shift+D` | Every tab you own, in one honest and slightly alarming table |
 | **Side panel** | **More > Open side panel** in the popup | Search, your groups, and a note box that sits beside the page |
 | **Library** | **More > Library** in the popup, or **Library** on the dashboard | The archive, triage, snoozed tabs, snapshots, bookmarks, settings |
@@ -326,13 +328,16 @@ npm test                 # logic checks: 295 of them
 npm run lint             # ESLint; the shared global scope keeps no-undef off
 npm run test:browser     # real browser; needs Python playwright and its Chromium
 python3 tests/stress.py  # 400 tabs, every address must survive; TABS=1000 for more
-npm run package          # Web Store zip in dist/, without the debugger option or Update button
+npm run package          # Web Store zip in dist/, without the debugger option or Update button.
+                         # The build verifies itself (every referenced file present, no debugger,
+                         # no leftover markers) and writes a .sha256 next to the zip.
+                         # Needs the system `zip` command (present on macOS and Linux).
 npm run store            # Web Store status; "-- publish" releases (needs your own store credentials)
 ```
 
 The extension has no runtime dependencies; `npm install` is only for the linter. The logic checks cover address cleanup and duplicates, rules, ages, auto-sleep and auto-archive choices, triage and snooze times, search ranking, ordering, export and import, bookmarks, tab colors, subgroups, snapshots, topic grouping, video links, page saving, packaging and the permission toggle. They fail if `manifest.json` still has `debugger` in it, so run `npm run memory:off` before committing.
 
-The browser tests (37 checks) drive the real extension. They cannot accept permission prompts or type in the address bar, and they do not wait around for hourly or daily timers. Those need a human. GitHub Actions runs the lint and logic checks on every push and pull request.
+The browser tests (37 checks) drive the real extension. They cannot accept permission prompts or type in the address bar, and they do not wait around for hourly or daily timers. Those need a human. GitHub Actions runs the lint, the logic checks and the package build (with its self-verification) on every push and pull request.
 
 | File | What's inside |
 |------|---------------|

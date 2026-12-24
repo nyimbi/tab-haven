@@ -70,6 +70,15 @@
         </div>
       </div>
 
+      <div class="subbar health" id="health" hidden>
+        <span class="health-grade" id="health-grade" aria-hidden="true">–</span>
+        <span id="health-text"></span>
+        <span class="spacer"></span>
+        <button type="button" id="health-dupes" class="btn btn-small btn-danger" hidden></button>
+        <button type="button" id="health-sleep" class="btn btn-small" hidden></button>
+        <a class="btn btn-small" href="library.html#triage">Triage one by one</a>
+      </div>
+
       <div class="subbar" id="dupe-bar" hidden>
         <span id="dupe-bar-text"></span>
         <label class="check-label">Keep
@@ -90,6 +99,7 @@
         <button type="button" id="welcome-dupes" class="btn btn-small btn-solid"></button>
         <button type="button" id="welcome-stale" class="btn btn-small btn-solid"></button>
         <button type="button" id="welcome-triage" class="btn btn-small">Decide one by one</button>
+        <a class="btn btn-small btn-ghost" href="welcome.html">How Tab Haven works</a>
         <button type="button" id="welcome-dismiss" class="btn btn-small btn-ghost">Dismiss</button>
       </div>
     </section>
@@ -137,6 +147,7 @@
     </select>
     <button id="act-sleep" class="btn btn-small">Sleep</button>
     <button id="act-close" class="btn btn-small btn-danger">Close</button>
+    <button id="act-dedupe" class="btn btn-small btn-danger" title="Close the extra copies among the selected duplicates, keeping one of each" hidden>Keep one of each</button>
     <button type="button" id="act-more" class="btn btn-small" popovertarget="more-menu">More</button>
     <button id="select-all" class="btn btn-small btn-ghost">Select all shown</button>
     <button id="select-none" class="btn btn-small btn-ghost">Clear</button>
@@ -173,7 +184,8 @@
     <dialog id="group-dialog" class="dialog">
       <form method="dialog">
         <label for="group-name">New group name</label>
-        <input id="group-name" class="text-input wide-input" maxlength="40" autocomplete="off">
+        <input id="group-name" class="text-input wide-input" maxlength="40" autocomplete="off" list="group-name-suggestions">
+        <datalist id="group-name-suggestions"></datalist>
         <div class="inline-form">
           <label class="check-label">Colour <select id="group-color" class="select select-small"></select></label>
           <label class="check-label" id="group-window-label">Windows <select id="group-window" class="select select-small"></select></label>
@@ -225,6 +237,7 @@
           </select>
           <button type="button" id="export-copy" class="btn btn-small btn-primary">Copy</button>
           <button type="button" id="export-download" class="btn btn-small">Download</button>
+          <button type="button" id="export-page" class="btn btn-small" title="A web page of the links you can send to anyone">Share page</button>
           <span class="muted" id="export-status" role="status"></span>
         </div>
         <p class="muted">Internal Chrome pages are left out.</p>

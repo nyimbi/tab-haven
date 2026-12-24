@@ -69,6 +69,12 @@
     const spanned = Array.from(new Set(tabs.map((t) => t.windowId)));
     $('group-name').value = '';
     $('group-color').innerHTML = COLORS.map((c) => option(c, c)).join('');
+    // Name suggestions: group names already in use, then the tabs' most common website.
+    const names = Array.from(new Set(view().groups.map((g) => g.title).filter(Boolean)));
+    const domains = new Map();
+    tabs.forEach((t) => { const d = UI.domain(t.url || ''); if (d) domains.set(d, (domains.get(d) || 0) + 1); });
+    const top = Array.from(domains).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([d]) => d);
+    $('group-name-suggestions').innerHTML = names.concat(top.filter((d) => !names.includes(d))).map((n) => '<option value="' + UI.esc(n) + '">').join('');
     $('group-window-label').hidden = spanned.length < 2;
     $('group-window').innerHTML = spanned.map((id) => option(id, 'Gather in window ' + numbers.get(id))).join('') + option('each', 'One group in each window');
     const dialog = $('group-dialog');

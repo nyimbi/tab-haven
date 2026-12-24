@@ -3,7 +3,7 @@
 (function () {
   const TH = window.TH;
   const DB = window.THDB;
-  const { send, esc, when, download, resultHtml } = window.UI;
+  const { send, esc, when, download, resultHtml, listKeyboard, backgroundOpen } = window.UI;
   const $ = (id) => document.getElementById(id);
   const lines = (text) => text.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean);
   const WEB = { origins: ['http://*/*', 'https://*/*'] };
@@ -11,18 +11,22 @@
   let config = TH.defaultConfig();
 
   let toastTimer = null;
-  let undoBatchId = null;
-  function toast(text, batchId) {
-    undoBatchId = batchId || null;
+  let undoRef = null;
+  // The optional second argument is an archive batch id, or { kind: 'action', id } for a history undo.
+  function toast(text, undo) {
+    undoRef = typeof undo === 'string' ? { kind: 'batch', id: undo } : (undo || null);
     $('toast-text').textContent = text;
-    $('toast-undo').hidden = !undoBatchId;
+    $('toast-undo').hidden = !undoRef;
     $('toast').hidden = false;
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => { $('toast').hidden = true; }, 15000);
   }
   $('toast-undo').addEventListener('click', async () => {
     $('toast').hidden = true;
-    await send({ type: 'undoBatch', batchId: undoBatchId });
+    if (!undoRef) return;
+    await send(undoRef.kind === 'action'
+      ? { type: 'undoAction', id: undoRef.id }
+      : { type: 'undoBatch', batchId: undoRef.id });
     show(view);
   });
 
@@ -38,15 +42,44 @@
     const resp = query ? await send({ type: 'search', query, limit: 60 }) : { results: [] };
     if (query !== $('q').value.trim()) return;
     hits = resp.results || [];
+    if (!hits.length && query && !resp.error) {
+      // Point at the places that are not searched yet, with a way to turn them on.
+      const parts = ['<div class="empty-state">' +
+        '<p class="empty-title">Nothing found for “' + esc(query) + '”.</p>' +
+        '<p class="muted">It may be sitting somewhere that is not searched yet.</p>', '</div>'];
+      const missing = [];
+      if (!await chrome.permissions.contains({ permissions: ['history'] })) missing.push(['history', 'Search browsing history']);
+      if (!await chrome.permissions.contains({ permissions: ['bookmarks'] })) missing.push(['bookmarks', 'Search bookmarks']);
+      parts.splice(2, 0, ...missing.map(([name, label]) => '<button class="btn btn-small" data-suggest="' + name + '">' + label + '</button>'));
+      $('hits').innerHTML = parts.join('');
+      return;
+    }
     $('hits').innerHTML = hits.map(resultHtml).join('') || (query ? '<p class="muted">' + esc(resp.error || 'Nothing found.') + '</p>' : '');
   }
+  $('hits').addEventListener('click', async (e) => {
+    const suggest = e.target.dataset && e.target.dataset.suggest;
+    if (!suggest) return;
+    await chrome.permissions.request({ permissions: [suggest] });
+    await syncGrants();
+    runSearch();
+  });
   $('q').addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(runSearch, 150); });
   $('hits').addEventListener('click', async (e) => {
+    const copy = e.target.closest('[data-copy]');
+    if (copy) {
+      await navigator.clipboard.writeText(copy.getAttribute('data-copy')).catch(() => {});
+      toast('Link copied.');
+      return;
+    }
     const hit = e.target.closest('[data-result]');
     if (!hit) return;
     await send({ type: 'openResult', result: hits[Number(hit.dataset.result)] });
     runSearch();
   });
+  // Arrow keys walk the hits; Enter opens the one under the cursor.
+  listKeyboard($('q'), $('hits'), '.hit', (row) => row.click());
+  // Middle-click or Ctrl/Cmd+Enter opens a hit in a background tab.
+  backgroundOpen($('hits'), () => hits);
 
   async function syncGrants() {
     for (const [id, name] of [['grant-history', 'history'], ['grant-bookmarks', 'bookmarks'], ['bm-grant', 'bookmarks']]) {
@@ -230,11 +263,34 @@
   // ---------- snoozed and snapshots ----------
   async function loadSnoozed() {
     const rows = (await DB.all('snoozed')).sort((a, b) => a.wakeAt - b.wakeAt);
+    const due = rows.filter((r) => r.wakeAt <= Date.now()).length;
+    $('snoozed-status').textContent = due ? due + ' due now.' : '';
+    $('snoozed-wake-due').disabled = due === 0;
     $('snoozed-list').innerHTML = rows.map((r) =>
-      '<li><div class="item-text">' + link(r.url, r.title) + '<small>Returns ' + esc(when(r.wakeAt)) + '</small>' +
+      '<li><div class="item-text">' + link(r.url, r.title) + '<small>Returns ' + esc(when(r.wakeAt)) + (r.wakeAt <= Date.now() ? ' · due' : '') + '</small>' +
       (r.note ? '<span class="note-text">' + esc(r.note) + '</span>' : '') + '</div>' +
+      '<select class="select select-small" data-later="' + esc(r.id) + '" aria-label="Snooze longer">' +
+      '<option value="">Later…</option><option value="tomorrow">Tomorrow 9:00</option><option value="monday">Monday 9:00</option><option value="week">In a week</option></select>' +
       '<button class="btn btn-small" data-wake="' + esc(r.id) + '">Wake now</button></li>').join('') || '<li class="muted">Nothing is snoozed.</li>';
   }
+  $('snoozed-wake-due').addEventListener('click', async () => {
+    const rows = await DB.all('snoozed');
+    const due = rows.filter((r) => r.wakeAt <= Date.now());
+    if (!due.length) return;
+    const r = await send({ type: 'wakeSnoozed', ids: due.map((x) => x.id) });
+    toast(r.error || 'Woke ' + r.woken + ' tab' + (r.woken === 1 ? '' : 's') + '.');
+    await loadSnoozed();
+  });
+  $('snoozed-list').addEventListener('change', async (e) => {
+    const id = e.target.dataset && e.target.dataset.later;
+    if (!id || !e.target.value) return;
+    const wakeAt = TH.snoozeTime(e.target.value, Date.now());
+    e.target.value = '';
+    if (!wakeAt) return;
+    const r = await send({ type: 'extendSnoozed', ids: [id], wakeAt });
+    toast(r.error || 'Returns ' + when(wakeAt) + ' now.');
+    await loadSnoozed();
+  });
   $('snoozed-list').addEventListener('click', async (e) => {
     if (!e.target.dataset.wake) return;
     await send({ type: 'wakeSnoozed', ids: [e.target.dataset.wake] });

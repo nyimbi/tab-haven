@@ -201,8 +201,9 @@ async function closeTabs(tabIds) {
   await snapshotBeforeClose(ids.length);
   const rows = await reopenRows(ids);
   const closed = await removeTabs(ids);
-  if (closed.length) await logAction('Closed ' + closed.length + ' tabs', { type: 'reopen', rows: rows.filter((r) => closed.includes(r.tabId)) });
-  return { closed: closed.length };
+  // The history id lets a caller offer "Undo" straight from its own toast.
+  const historyId = closed.length ? await logAction('Closed ' + closed.length + ' tabs', { type: 'reopen', rows: rows.filter((r) => closed.includes(r.tabId)) }) : null;
+  return { closed: closed.length, historyId };
 }
 
 async function focusTab(tabId, windowId) {
@@ -447,11 +448,12 @@ async function sleepDuplicates(strategy, scopeTabIds, alwaysSnapshot) {
   return { closed: closed.length };
 }
 
-chrome.runtime.onInstalled.addListener(async () => {
+chrome.runtime.onInstalled.addListener(async (details) => {
   const existing = await chrome.storage.local.get([CONFIG_KEY]);
   if (!existing[CONFIG_KEY]) await writeConfig(TH.defaultConfig());
   await ensureFirstSeenForAllTabs();
   await syncAutoSleepAlarm();
+  if (details.reason === 'install') await chrome.tabs.create({ url: 'welcome.html' });
 });
 
 chrome.runtime.onStartup.addListener(async () => {

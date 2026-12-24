@@ -47,9 +47,10 @@
     if (count === 0) return void ($('export-status').textContent = 'No web links in that choice.');
     const name = scope.startsWith('group:') ? scope.slice(6) : 'tabs';
     try {
-      if (how === 'copy') await UI.copyTabs(tabs, v.groups, format, name);
+      if (how === 'page') UI.download(name + '.html', TH.shareHtml(name, tabs), 'text/html');
+      else if (how === 'copy') await UI.copyTabs(tabs, v.groups, format, name);
       else UI.exportTabs(tabs, v.groups, format, name);
-      $('export-status').textContent = (how === 'copy' ? 'Copied ' : 'Downloaded ') + count + ' link(s).';
+      $('export-status').textContent = (how === 'copy' ? 'Copied ' : how === 'page' ? 'Share page downloaded: ' : 'Downloaded ') + count + ' link(s).';
     } catch (e) {
       $('export-status').textContent = 'Could not copy: ' + e.message;
     }
@@ -73,6 +74,7 @@
       view = getView;
       $('export-copy').addEventListener('click', () => run('copy'));
       $('export-download').addEventListener('click', () => run('download'));
+      $('export-page').addEventListener('click', () => run('page'));
       $('open-list').addEventListener('change', openList);
       sync();
     },

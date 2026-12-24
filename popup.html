@@ -18,7 +18,7 @@
       </div>
     </header>
 
-    <input id="q" class="search" type="search" placeholder="Search tabs, archive, history…" autocomplete="off" spellcheck="false" autofocus>
+    <input id="q" class="search" type="search" placeholder="Search tabs, archive, history…" autocomplete="off" spellcheck="false" autofocus aria-label="Search tabs, archive, history">
 
     <div class="nudge" id="nudge" hidden>
       <span id="nudge-text"></span>
@@ -26,19 +26,27 @@
     </div>
 
     <div class="quick">
-      <button id="open-dashboard" class="btn btn-solid" title="Open full dashboard">Dashboard</button>
-      <a class="btn" href="agent.html" target="_blank" title="Agent control">Agent</a>
-      <button id="archive-tab" class="btn btn-primary">Archive this tab</button>
+      <button id="archive-tab" class="btn btn-solid">Archive this tab</button>
+      <select id="snooze-tab" class="btn select snooze-select" aria-label="Snooze this tab" hidden></select>
       <button id="explain" class="btn" hidden>Explain this video</button>
       <button id="save-transcript" class="btn" hidden>Save transcript</button>
-      <button type="button" id="more" class="btn" popovertarget="more-menu">More</button>
+      <button type="button" id="commands" class="btn" title="Command palette (Cmd+K or Ctrl+K)">Commands</button>
+      <button type="button" id="more" class="btn" popovertarget="more-menu" title="More actions">More</button>
     </div>
-    <input id="why" class="search" type="text" maxlength="2000" placeholder="Why is this tab open? (optional)" aria-label="Why is this tab open?">
+
+    <details id="why-wrap">
+      <summary>Why is this tab open? <span class="muted">(optional note)</span></summary>
+      <input id="why" class="search" type="text" maxlength="2000" placeholder="Add a reason you'll recognise later" aria-label="Why is this tab open?">
+    </details>
+
     <div class="nudge" id="over" hidden>
       <span id="over-text"></span>
       <button id="over-archive" class="btn">Archive the stalest</button>
     </div>
+
     <div id="more-menu" class="menu" popover>
+      <button id="open-dashboard" class="btn">Dashboard</button>
+      <a class="btn" href="agent.html" target="_blank">Agent</a>
       <button id="sleep-inactive" class="btn">Sleep inactive tabs</button>
       <button id="group-domain" class="btn">Group by website</button>
       <button id="close-dupes" class="btn btn-danger">Close duplicates</button>
@@ -48,15 +56,30 @@
       <button id="library" class="btn">Library</button>
     </div>
 
-    <div id="results" class="results" aria-label="Matching tabs"></div>
+    <div id="results" class="results" role="listbox" aria-label="Matching tabs"></div>
+
+    <div id="selection-bar" class="selbar" role="toolbar" aria-label="Actions for selected tabs" hidden>
+      <span class="selbar-count" id="sel-info">0 selected</span>
+      <button id="sel-archive" class="btn btn-small">Archive</button>
+      <button id="sel-sleep" class="btn btn-small">Sleep</button>
+      <button id="sel-close" class="btn btn-small btn-danger">Close</button>
+      <button id="sel-clear" class="btn btn-small btn-ghost">Clear</button>
+    </div>
 
     <footer class="foot">
-      <span class="muted">Alt+Shift+A archives and moves on.</span>
+      <span class="muted"><kbd class="kbd">↑</kbd> <kbd class="kbd">↓</kbd> choose · <kbd class="kbd">Enter</kbd> open · <kbd class="kbd">⌘K</kbd> commands · Alt+Shift+A archives and moves on.</span>
     </footer>
   </div>
+
+  <dialog id="palette" class="palette" aria-label="Command palette">
+    <input id="palette-input" type="text" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-label="Type a command" placeholder="Type a command" autocomplete="off" spellcheck="false">
+    <ul id="palette-list" role="listbox"></ul>
+  </dialog>
+
   <script src="shared.js"></script>
   <script src="core.js"></script>
   <script src="ui.js"></script>
+  <script src="palette.js"></script>
   <script src="video-links.js"></script>
   <script src="popup.js"></script>
 </body>

@@ -25,7 +25,8 @@
       r.suggestions.map((s) => '<p>You have put ' + esc(s.domain) + ' in "' + esc(s.group) + '" ' + s.count + ' times. ' +
         button('rule', 'Always do that', ' data-domain="' + esc(s.domain) + '" data-group="' + esc(s.group) + '"') + '</p>').join('') +
       (r.over.length ? section('Over your tab budget', r.over.map((t) => tabRow(t, true)).join(''), archive) : '') +
-      section('Near duplicates (newest left unticked)', r.near.map((c) => c.map((t, i) => tabRow(t, i > 0 && !t.pinned)).join('')).join(''), archive) +
+      section('Near duplicates (newest left unticked)', r.near.map((c) => c.map((t, i) => tabRow(t, i > 0 && !t.pinned)).join('')).join(''),
+        archive + button('dedupe', 'Close copies, keep one') + button('later', 'Read later')) +
       section('Probably finished', r.finished.map((t) => tabRow(t, true, t.kind)).join(''), archive) +
       (trails.length ? trails.map((g, n) => section('Trail from ' + g.title, g.tabs.map((t) => tabRow(t, true)).join(''),
         archive + button('group-trail', 'Group ticked', ' data-trail="' + n + '"'))).join('') : section('Trails', ''));
@@ -39,7 +40,17 @@
       return window.LibraryUI.reload();
     }
     const tabIds = ticked(el);
-    if (!tabIds.length) return window.LibraryUI.toast('Tick some tabs first.');
+    if (!tabIds.length && el.dataset.action !== 'dedupe') return window.LibraryUI.toast('Tick some tabs first.');
+    if (el.dataset.action === 'dedupe') {
+      // The copies ticked by default are the older ones; the newest of each cluster stays open.
+      // Untick a row to keep it too. A snapshot is saved before anything closes.
+      if (!confirm('Close the ticked copies and leave only one tab of each kind open?')) return;
+      const r = await send({ type: 'closeTabs', tabIds });
+      if (r && r.error) return window.LibraryUI.toast(r.error);
+      window.LibraryUI.toast('Closed ' + (r.closed != null ? r.closed : tabIds.length) + ' cop' + (r.closed === 1 ? 'y' : 'ies') + '; one of each stays open.',
+        r.historyId ? { kind: 'action', id: r.historyId } : null);
+      return window.LibraryUI.reload();
+    }
     if (el.dataset.action === 'later') {
       // Asked first: the permission prompt needs the click.
       if (!(await chrome.permissions.request({ permissions: ['readingList'] }))) return;

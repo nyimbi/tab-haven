@@ -1,8 +1,11 @@
 'use strict';
 
 // Builds the Web Store upload: runtime files only, and never the debugger permission.
+// The build verifies itself: every file a shipped HTML references must exist in the
+// staging dir, no debugger permission, no leftover build markers.
 const fs = require('fs');
 const path = require('path');
+const { createHash } = require('crypto');
 const { execFileSync } = require('child_process');
 const { setDebugger } = require('./memory-permission.js');
 
@@ -28,20 +31,54 @@ function stage(outDir) {
   // Hide the memory section; its elements stay so the dashboard script is unchanged.
   const page = path.join(outDir, 'dashboard.html');
   fs.writeFileSync(page, fs.readFileSync(page, 'utf8').replace(/<!-- memory:start -->\s*<details>/, '<details hidden>'));
-  return { manifest, files: files.concat('manifest.json', '_locales/en/messages.json') };
+  const shipped = files.concat('manifest.json', '_locales/en/messages.json');
+  verify(outDir, files);
+  return { manifest, files: shipped };
+}
+
+// A packaged page that points at a missing file works in a git checkout and breaks
+// in the zip, which is the worst time to find out. Fail the build instead.
+function verify(outDir, files) {
+  const problems = [];
+  const manifest = JSON.parse(fs.readFileSync(path.join(outDir, 'manifest.json'), 'utf8'));
+  if (JSON.stringify(manifest.permissions || []).includes('debugger') || JSON.stringify(manifest.optional_permissions || []).includes('debugger')) {
+    problems.push('manifest still carries the debugger permission');
+  }
+  for (const f of files.filter((n) => n.endsWith('.html'))) {
+    const html = fs.readFileSync(path.join(outDir, f), 'utf8');
+    if (html.includes('update:start') || html.includes('update:end') || html.includes('memory:start')) {
+      problems.push(f + ' still carries build markers');
+    }
+    for (const m of html.matchAll(/(?:src|href)="([^"]+)"/g)) {
+      const ref = m[1].split(/[?#]/)[0];
+      if (!ref || /^(https?:|chrome:|data:|mailto:)/.test(ref)) continue;
+      if (!fs.existsSync(path.join(outDir, ref))) problems.push(f + ' references missing file ' + ref);
+    }
+  }
+  for (const icon of Object.values(manifest.icons || {})) {
+    if (!fs.existsSync(path.join(outDir, icon))) problems.push('manifest icon missing: ' + icon);
+  }
+  if (problems.length) throw new Error('Package verification failed:\n- ' + problems.join('\n- '));
 }
 
 function build() {
   const dist = path.join(ROOT, 'dist');
   fs.mkdirSync(dist, { recursive: true });
+  // Clear staging dirs left behind by an interrupted build.
+  for (const d of fs.readdirSync(dist).filter((n) => n.startsWith('build-'))) {
+    fs.rmSync(path.join(dist, d), { recursive: true, force: true });
+  }
   const outDir = fs.mkdtempSync(path.join(dist, 'build-'));
   const { manifest, files } = stage(outDir);
   const zip = path.join(dist, 'tab-haven-' + manifest.version + '.zip');
   fs.rmSync(zip, { force: true });
   execFileSync('zip', ['-q', zip, ...files], { cwd: outDir });
   fs.rmSync(outDir, { recursive: true, force: true });
+  // Sideloading users can confirm their download.
+  const sha = createHash('sha256').update(fs.readFileSync(zip)).digest('hex');
+  fs.writeFileSync(zip + '.sha256', sha + '  ' + path.basename(zip) + '\n');
   return zip;
 }
 
-module.exports = { stage, build };
+module.exports = { stage, build, verify };
 if (require.main === module) console.log(build());

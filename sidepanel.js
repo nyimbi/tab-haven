@@ -2,7 +2,7 @@
 
 (function () {
   const TH = window.TH;
-  const { send, esc, resultHtml, SNOOZE_OPTIONS } = window.UI;
+  const { send, esc, resultHtml, SNOOZE_OPTIONS, listKeyboard, backgroundOpen } = window.UI;
   const $ = (id) => document.getElementById(id);
   let current = null;
   let noteDirty = false;
@@ -79,9 +79,19 @@
     }, 150);
   });
   $('hits').addEventListener('click', (e) => {
+    const copy = e.target.closest('[data-copy]');
+    if (copy) {
+      navigator.clipboard.writeText(copy.getAttribute('data-copy')).catch(() => {});
+      window.UI.toast('Link copied.');
+      return;
+    }
     const hit = e.target.closest('[data-result]');
     if (hit) send({ type: 'openResult', result: hits[Number(hit.dataset.result)] });
   });
+  // Arrow keys walk the hits; Enter opens the one under the cursor.
+  listKeyboard($('q'), $('hits'), '.hit', (row) => row.click());
+  // Middle-click or Ctrl/Cmd+Enter opens a hit in a background tab.
+  backgroundOpen($('hits'), () => hits);
   $('groups').addEventListener('change', async (e) => {
     if (!e.target.matches('[data-sort]') || !e.target.value) return;
     const name = e.target.closest('details.group').dataset.name;

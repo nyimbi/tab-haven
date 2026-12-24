@@ -151,6 +151,12 @@ async function joinGroup(tab, row, made) {
 }
 
 async function openTab(row, active) {
+  // The page may already be open somewhere; focus that copy instead of making a duplicate.
+  const open = (await chrome.tabs.query({})).find((t) => TH.urlKey(TH.tabUrl(t)) === TH.urlKey(row.url));
+  if (open) {
+    await focusTab(open.id, open.windowId);
+    return { ...open, existing: true };
+  }
   const windows = (await chrome.windows.getAll({ windowTypes: ['normal'] })).filter((w) => !w.incognito);
   if (windows.length === 0) {
     const win = await chrome.windows.create({ url: row.url });
@@ -168,7 +174,8 @@ async function restoreEntry(entry, active, made) {
     return;
   }
   const tab = await openTab(entry, active);
-  await joinGroup(tab, entry, made).catch(() => {});
+  // An already-open page is left where it is; grouping it would pull it out of its group.
+  if (!tab.existing) await joinGroup(tab, entry, made).catch(() => {});
 }
 
 function restoreArchive(filter) {
@@ -290,12 +297,11 @@ function wakeSnoozed(filter) {
   return dataQueue(async () => {
     const made = new Map();
     const due = (await DB.all('snoozed')).filter(filter);
-    const done = [];
-    for (const row of due) {
+    const done = [];    for (const row of due) {
       try {
         const tab = await openTab(row, false);
         done.push(row.id);
-        await joinGroup(tab, row, made).catch(() => {});
+        if (!tab.existing) await joinGroup(tab, row, made).catch(() => {});
       } catch (e) {
         // Retried on the next minute.
       }
@@ -305,6 +311,18 @@ function wakeSnoozed(filter) {
       dirty();
     }
     return { woken: done.length };
+  });
+}
+
+// Push a snoozed tab's return time further out without waking it.
+function extendSnoozed(ids, wakeAt) {
+  return dataQueue(async () => {
+    if (!(wakeAt > Date.now())) return { error: 'Pick a time in the future.' };
+    const rows = (await DB.all('snoozed')).filter((s) => (ids || []).includes(s.id));
+    if (!rows.length) return { error: 'Nothing to extend.' };
+    await DB.putMany('snoozed', rows.map((r) => ({ ...r, wakeAt })));
+    dirty();
+    return { extended: rows.length };
   });
 }
 
@@ -332,6 +350,13 @@ async function restoreSnapshot(id) {
   const snap = await DB.get('snapshots', id);
   if (!snap) return { error: 'Snapshot not found.' };
   return openSaved(snap);
+}
+
+async function restoreLatestSnapshot() {
+  const rows = await DB.all('snapshots');
+  if (!rows.length) return { error: 'No snapshot yet.' };
+  const latest = rows.reduce((a, b) => (b.at > a.at ? b : a));
+  return restoreSnapshot(latest.id);
 }
 
 async function openSaved(snap) {
@@ -1027,8 +1052,10 @@ const FEATURES = {
   setNote: (m) => setNote(m.url, m.note),
   snoozeTabs: (m) => snoozeTabs(m.tabIds || [], m.wakeAt),
   wakeSnoozed: (m) => wakeSnoozed((s) => (m.ids || []).includes(s.id)),
+  extendSnoozed: (m) => extendSnoozed(m.ids || [], m.wakeAt),
   takeSnapshot: () => takeSnapshot('manual'),
   restoreSnapshot: (m) => restoreSnapshot(m.id),
+  restoreLatestSnapshot: () => restoreLatestSnapshot(),
   deleteSnapshots: (m) => DB.delMany('snapshots', m.ids || []).then(() => ({ ok: true })),
   nudge: (m) => nudgeFor(m.tabId),
   jumpToDuplicate: (m) => jumpToDuplicate(m.tabId),

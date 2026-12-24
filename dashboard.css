@@ -53,6 +53,20 @@ h1 .serif { font-family: Georgia, 'Times New Roman', serif; font-style: italic; 
 .segmented button[aria-pressed='true'] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 .subbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; padding: 8px 12px; background: var(--danger-soft); border: 1px solid var(--danger-line); border-radius: 10px; font-size: 13px; }
 
+/* Tab health: one grade from duplicates, sleeping tabs and the tab budget. */
+.health { background: var(--surface); border-color: var(--line); }
+.health-grade {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 30px; height: 30px; border-radius: 50%; flex-shrink: 0;
+  font-size: 14px; font-weight: 800;
+  background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent-line);
+}
+.health-grade[data-grade='A'] { background: light-dark(#e6f6ee, #14362a); color: var(--green); border-color: currentcolor; }
+.health-grade[data-grade='B'] { background: light-dark(#e7f4fb, #12303e); color: var(--blue); border-color: currentcolor; }
+.health-grade[data-grade='C'] { background: var(--note-soft); color: var(--note); border-color: currentcolor; }
+.health-grade[data-grade='D'], .health-grade[data-grade='F'] { background: var(--danger-soft); color: var(--danger); border-color: currentcolor; }
+#health-text { color: var(--ink-soft); }
+
 /* Controls */
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 36px; padding: 0 14px;
@@ -123,6 +137,8 @@ input[type='checkbox'] { width: 15px; height: 15px; cursor: pointer; vertical-al
 .tab-row.dragging { opacity: 0.45; }
 
 .tab-cell { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.row-archive { visibility: hidden; flex-shrink: 0; }
+tr.tab-row:hover .row-archive { visibility: visible; }
 .favicon { width: 16px; height: 16px; border-radius: 4px; flex-shrink: 0; object-fit: contain; }
 .favicon.placeholder { background: var(--surface-2); border: 1px solid var(--line); }
 .title-wrap { min-width: 0; flex: 1; }
@@ -143,6 +159,7 @@ input[type='checkbox'] { width: 15px; height: 15px; cursor: pointer; vertical-al
 .badge-audible { color: var(--blue); border-color: currentcolor; }
 .badge-grouped { color: var(--accent); border-color: var(--accent-line); }
 .badge-duplicate { color: var(--danger); background: var(--danger-soft); border-color: var(--danger-line); }
+.badge-stale { color: var(--note); border-color: currentcolor; }
 
 .no-match { padding: 48px 24px; text-align: center; color: var(--muted); }
 .footer { display: flex; flex-wrap: wrap; gap: 14px; padding: 14px 4px 0; font-size: 12px; color: var(--muted); }

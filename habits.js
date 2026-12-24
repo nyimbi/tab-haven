@@ -226,7 +226,9 @@ function logAction(label, undo) {
   return habitQueue(async () => {
     const session = await sessionStart();
     const { thHistory = [] } = await chrome.storage.local.get('thHistory');
-    await chrome.storage.local.set({ thHistory: [{ id: newId('h'), at: Date.now(), session, label, undo }, ...thHistory].slice(0, 30) });
+    const id = newId('h');
+    await chrome.storage.local.set({ thHistory: [{ id, at: Date.now(), session, label, undo }, ...thHistory].slice(0, 30) });
+    return id;
   });
 }
 
@@ -242,7 +244,7 @@ async function reopen(rows) {
   const made = new Map();
   for (const row of rows || []) {
     const tab = await openTab(row, false);
-    await joinGroup(tab, row, made).catch(() => {});
+    if (!tab.existing) await joinGroup(tab, row, made).catch(() => {});
   }
   return { restored: (rows || []).length };
 }
