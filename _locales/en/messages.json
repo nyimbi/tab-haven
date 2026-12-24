@@ -63,25 +63,25 @@
     "message": "Color"
   },
   "menu_tab_2dcolor_3a_23d93025": {
-    "message": "Red"
+    "message": "🔴 Red"
   },
   "menu_tab_2dcolor_3a_23e8710a": {
-    "message": "Orange"
+    "message": "🟠 Orange"
   },
   "menu_tab_2dcolor_3a_23f2b600": {
-    "message": "Yellow"
+    "message": "🟡 Yellow"
   },
   "menu_tab_2dcolor_3a_23188038": {
-    "message": "Green"
+    "message": "🟢 Green"
   },
   "menu_tab_2dcolor_3a_231a73e8": {
-    "message": "Blue"
+    "message": "🔵 Blue"
   },
   "menu_tab_2dcolor_3a_239334e6": {
-    "message": "Purple"
+    "message": "🟣 Purple"
   },
   "menu_tab_2dcolor_3a_23202124": {
-    "message": "Black"
+    "message": "⚫ Black"
   },
   "menu_tab_2dcolor_3acustom": {
     "message": "Custom…"
@@ -171,25 +171,25 @@
     "message": "Color this tab"
   },
   "menu_color_3a_23d93025": {
-    "message": "Red"
+    "message": "🔴 Red"
   },
   "menu_color_3a_23e8710a": {
-    "message": "Orange"
+    "message": "🟠 Orange"
   },
   "menu_color_3a_23f2b600": {
-    "message": "Yellow"
+    "message": "🟡 Yellow"
   },
   "menu_color_3a_23188038": {
-    "message": "Green"
+    "message": "🟢 Green"
   },
   "menu_color_3a_231a73e8": {
-    "message": "Blue"
+    "message": "🔵 Blue"
   },
   "menu_color_3a_239334e6": {
-    "message": "Purple"
+    "message": "🟣 Purple"
   },
   "menu_color_3a_23202124": {
-    "message": "Black"
+    "message": "⚫ Black"
   },
   "menu_color_3acustom": {
     "message": "Custom…"

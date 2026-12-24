@@ -51,8 +51,8 @@ A copy without a `.git` folder (a downloaded zip) can only compare version numbe
 
 | Room | How to get in | What happens there |
 |------|---------------|--------------------|
-| **Popup** | `Alt+Shift+T` or the toolbar icon | Quick search, an optional note (fold it open to write one), **Archive this tab** and a snooze picker, with everything else under **Commands** (⌘K) and **More**. On a YouTube page it also offers **Explain this video** and **Save transcript** |
-| **Dashboard** | `Alt+Shift+D` | Every tab you own, in one honest and slightly alarming table |
+| **Popup** | The toolbar icon (bind a key at `chrome://extensions/shortcuts`) | Quick search, an optional note (fold it open to write one), **Archive this tab** and a snooze picker, with everything else under **Commands** (⌘K) and **More**. On a YouTube page it also offers **Explain this video** and **Save transcript** |
+| **Dashboard** | **More > Dashboard** in the popup, or a bound key | Every tab you own, in one honest and slightly alarming table |
 | **Side panel** | **More > Open side panel** in the popup | Search, your groups, and a note box that sits beside the page |
 | **Library** | **More > Library** in the popup, or **Library** on the dashboard | The archive, triage, snoozed tabs, snapshots, bookmarks, settings |
 | **Address bar** | Type `th`, then a space | Search everything without opening anything |
@@ -113,6 +113,8 @@ Once a day, and before it closes five or more tabs at a go, Tab Haven takes a pi
 Two tabs from the same site look identical, which is how things get typed into production. Right-click a tab, choose **Color**, and its icon gets a dot in that color: red, orange, yellow, green, blue, purple, black, or anything from the picker under **Custom**. Older Chrome: **More > Color this tab** in the popup.
 
 The color stays with that tab through reloads and restarts. You can also color by address (**Library > Settings > Color tabs by address**), for example red for every address containing `prod.`, and choose a wash over the whole icon instead of a dot. A color picked on a tab beats the rules. **No color** takes it off.
+
+Four **favorite colors** live in **Library > Settings**, painted on the active tab with `Alt+Shift+1`–`Alt+Shift+4`. Bind the matching **Jump to favorite color** commands at `chrome://extensions/shortcuts` and the same keys (or the dashboard's command box) leap to the next tab showing that color, wrapping around when they run out.
 
 Chrome lets no extension paint the tab itself, so this works on the icon. The first time, it asks for website access. Chrome's own pages and its PDF viewer cannot be colored, and a sleeping tab gets its color when it wakes.
 
@@ -274,10 +276,8 @@ Treat the numbers as clues. They count JavaScript memory only, not images or gra
 
 | Keys | What they do |
 |------|--------------|
-| `Alt+Shift+T` | Popup |
-| `Alt+Shift+D` | Dashboard |
-| `Alt+Shift+A` | Archive the tab you are on and move to the next one. Hold your nerve and tap along the strip. It heads right, skips folded groups, turns back left at the end, and the icon blinks `no` on pages it cannot archive |
-| `Alt+Shift+S` | Sleep idle tabs in this window |
+| `Alt+Shift+1`–`4` | Color the active tab with favorite color 1–4 (favorites in **Library > Settings**) |
+| Jump to favorite color | Leap to the next tab of that color (bind at `chrome://extensions/shortcuts`, or ask the dashboard's command box) |
 | `th` + space | Search from the address bar |
 | `K` `A` `C` `J` | Triage verdicts |
 | `/` and `Esc` | Search the dashboard, then clear it |
@@ -285,7 +285,7 @@ Treat the numbers as clues. They count JavaScript memory only, not images or gra
 | `Cmd+K` or `Ctrl+K` | Dashboard command box |
 | `U` | Undo a triage verdict |
 
-Change the first four at `chrome://extensions/shortcuts`, and look there if one does nothing: Chrome leaves a shortcut unset when something else has claimed it. You can give the Library a shortcut there too.
+Chrome allows an extension only four suggested shortcuts, and Tab Haven spends them on the color favorites. Everything else — opening the popup, archive-and-next ("hold your nerve and tap along the strip"), sleeping idle tabs, opening the dashboard or Library, jumping back — is a command waiting for a key: assign yours at `chrome://extensions/shortcuts`. Chrome leaves a shortcut unset when something else has claimed it.
 
 ## Appendix C: What it's allowed to do
 
@@ -324,7 +324,7 @@ Everything lives unencrypted in your Chrome profile. **Remove the extension and 
 ## For tinkerers
 
 ```sh
-npm test                 # logic checks: 295 of them
+npm test                 # logic checks: 296 of them
 npm run lint             # ESLint; the shared global scope keeps no-undef off
 npm run test:browser     # real browser; needs Python playwright and its Chromium
 python3 tests/stress.py  # 400 tabs, every address must survive; TABS=1000 for more
@@ -353,7 +353,7 @@ The browser tests (37 checks) drive the real extension. They cannot accept permi
 | `dashboard.*`, `popup.*` | The big table and the little window |
 | `theme.css`, `palette.js`, `ui.js` | Light and dark colours, the command box and shared page helpers |
 | `export-ui.js`, `topics-ui.js`, `sort-ui.js`, `group-ui.js` | Export, topic grouping, sorting and add-to-group |
-| `colors.js`, `tab-color.js`, `color.html`, `color.js` | The colored dot and its picker page |
+| `colors.js`, `tab-color.js`, `color.html`, `color.js` | The colored dot and its picker page, favorite colors and jumping between them |
 | `subgroups.js`, `subgroup.html`, `subgroup.js` | Subgroup naming and its small dialog |
 | `library.*`, `sidepanel.*`, `welcome.html` | Library, side panel and the welcome tour |
 | `tools/package.js`, `tools/publish.js` | Store build and release script |

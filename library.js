@@ -397,10 +397,20 @@
       if (el.type === 'checkbox') el.checked = v;
       else el.value = Array.isArray(v) ? v.join('\n') : v;
     });
+    document.querySelectorAll('[data-favcolor]').forEach((el) => {
+      el.value = config.colorFavorites[Number(el.dataset.favcolor)] || '#000000';
+    });
     $('text-enabled').checked = config.textIndexEnabled;
     document.querySelectorAll('[data-grant]').forEach((el) => { el.checked = !!config[el.dataset.grant]; });
     await videoSettings();
   }
+  document.querySelectorAll('[data-favcolor]').forEach((el) => el.addEventListener('change', () => {
+    const favs = [0, 1, 2, 3].map((i) => {
+      const inp = document.querySelector('[data-favcolor="' + i + '"]');
+      return inp ? inp.value : '#000000';
+    });
+    pendingSave = save({ colorFavorites: favs });
+  }));
   async function save(patch) {
     const r = await send({ type: 'setConfig', patch });
     if (r.error) toast(r.error);

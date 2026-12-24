@@ -32,6 +32,8 @@
 
   // The colors offered on a tab's menu. Any other #rrggbb comes from the picker.
   const TAB_COLORS = { Red: '#d93025', Orange: '#e8710a', Yellow: '#f2b600', Green: '#188038', Blue: '#1a73e8', Purple: '#9334e6', Black: '#202124' };
+  // Context menus cannot carry per-item icons, so the color words get a matching circle.
+  const COLOR_DOTS = { '#d93025': '🔴', '#e8710a': '🟠', '#f2b600': '🟡', '#188038': '🟢', '#1a73e8': '🔵', '#9334e6': '🟣', '#202124': '⚫' };
   const hexColor = (v) => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : '');
 
   function normalizeColorRules(rules) {
@@ -56,6 +58,7 @@
   const DEFAULT_CONFIG = {
     colorRules: [],
     colorWash: false,
+    colorFavorites: ['#d93025', '#e8710a', '#188038', '#1a73e8'],
     tabBudgetEnabled: false,
     tabBudget: 30,
     sleepCollapsedEnabled: false,
@@ -533,6 +536,7 @@
     DEFAULT_CONFIG,
     defaultConfig,
     TAB_COLORS,
+    COLOR_DOTS,
     hexColor,
     normalizeColorRules,
     colorFor,

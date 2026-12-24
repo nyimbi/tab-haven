@@ -883,6 +883,18 @@
     ['search', 'archive', 'triage', 'snoozed', 'snapshots', 'bookmarks', 'settings']
       .forEach((view) => list.push({ name: 'Library: ' + view, run: () => { location.href = 'library.html#' + view; } }));
     list.push({ name: 'Where do I stand? Summary of tabs', run: () => welcome(true) });
+    // Leap to tabs by favorite color, for mouse people or unbound shortcuts.
+    const colorName = (hex) => {
+      const name = Object.entries(TH.TAB_COLORS).find(([, h]) => h === hex)?.[0] || hex;
+      return (TH.COLOR_DOTS[hex] ? TH.COLOR_DOTS[hex] + ' ' : '') + name;
+    };
+    (state.config.colorFavorites || []).forEach((c, i) => {
+      list.push({ name: 'Jump to a ' + colorName(c) + ' tab', hint: 'favorite ' + (i + 1), run: async () => {
+        const r = await send({ type: 'colorJump', color: c });
+        if (r.error) toast(r.error);
+        else if (!r.found) toast('No tab is showing that color yet.');
+      } });
+    });
     // The Web Store build has no update button; the store handles updates.
     const update = document.querySelector('.open-updates');
     if (update) list.push({ name: 'Check for updates', run: () => update.click() });

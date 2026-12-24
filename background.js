@@ -539,6 +539,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         return await newSubgroup(msg.tabIds, msg.name);
       case 'setTabColor':
         return await setTabColor(msg.tabIds, msg.color);
+      case 'colorJump':
+        return await jumpToColor(msg.color);
       case 'repaintTab':
         return sender.tab ? { ok: await paintTab(sender.tab) } : { ok: false };
       case 'setConfig':

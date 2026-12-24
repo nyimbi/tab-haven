@@ -34,31 +34,55 @@
   },
   "commands": {
     "_execute_action": {
-      "suggested_key": {
-        "default": "Alt+Shift+T"
-      },
-      "description": "Open Tab Haven popup"
+      "description": "Open the Tab Haven popup. Chrome allows only four suggested shortcuts, all spent on the color favorites; bind this one at chrome://extensions/shortcuts."
     },
     "archive-and-next": {
-      "suggested_key": {
-        "default": "Alt+Shift+A"
-      },
-      "description": "Archive this tab and move to the next one"
+      "description": "Archive this tab and move to the next one (bind it at chrome://extensions/shortcuts)"
     },
     "discard-selected-tab": {
-      "suggested_key": {
-        "default": "Alt+Shift+S"
-      },
-      "description": "Sleep inactive tabs in the current window"
+      "description": "Sleep inactive tabs in the current window (bind it at chrome://extensions/shortcuts)"
     },
     "open-dashboard": {
-      "suggested_key": {
-        "default": "Alt+Shift+D"
-      },
-      "description": "Open the Tab Haven dashboard"
+      "description": "Open the Tab Haven dashboard (bind it at chrome://extensions/shortcuts)"
     },
     "jump-back": {
       "description": "Go back to the tab you were just on"
+    },
+    "color-favorite-1": {
+      "suggested_key": {
+        "default": "Alt+Shift+1"
+      },
+      "description": "Color the active tab with favorite color 1"
+    },
+    "color-favorite-2": {
+      "suggested_key": {
+        "default": "Alt+Shift+2"
+      },
+      "description": "Color the active tab with favorite color 2"
+    },
+    "color-favorite-3": {
+      "suggested_key": {
+        "default": "Alt+Shift+3"
+      },
+      "description": "Color the active tab with favorite color 3"
+    },
+    "color-favorite-4": {
+      "suggested_key": {
+        "default": "Alt+Shift+4"
+      },
+      "description": "Color the active tab with favorite color 4"
+    },
+    "color-jump-1": {
+      "description": "Jump to the next tab of favorite color 1 (bind it on the shortcuts page)"
+    },
+    "color-jump-2": {
+      "description": "Jump to the next tab of favorite color 2 (bind it on the shortcuts page)"
+    },
+    "color-jump-3": {
+      "description": "Jump to the next tab of favorite color 3 (bind it on the shortcuts page)"
+    },
+    "color-jump-4": {
+      "description": "Jump to the next tab of favorite color 4 (bind it on the shortcuts page)"
     },
     "open-library": {
       "description": "Open the Tab Haven library"

@@ -35,6 +35,8 @@ const ids = (list) => list.map((t) => t.id).join();
   ck('the first matching rule colors an address', TH.colorFor('https://prod.a.com/', undefined, rules) === '#d93025' && TH.colorFor('https://staging.a.com/', undefined, rules) === '#188038' && TH.colorFor('https://a.com/', undefined, rules) === '');
   ck('a color picked on the tab beats rules, and no color stays none', TH.colorFor('https://prod.a.com/', '#123456', rules) === '#123456' && TH.colorFor('https://prod.a.com/', '', rules) === '');
   ck('only real colors are kept in rules', TH.sanitizeConfig({ colorRules: [{ pattern: 'a', color: 'red' }, { pattern: '', color: '#000000' }, ...rules] }).colorRules.length === 3);
+  ck('favorite colors are cleaned and capped', JSON.stringify(TH.sanitizeConfig({ colorFavorites: ['#FF8800', 'red', '#123456', '#abcdef', '#000000', '#ffffff'] }).colorFavorites) === JSON.stringify(['#ff8800', '#123456', '#abcdef', '#000000']) &&
+    TH.sanitizeConfig({}).colorFavorites.length === 4);
   const menuIds = TH.menuItems().map((i) => i.id);
   ck('both menus offer colors, custom and none', ['tab-color:#d93025', 'tab-color:custom', 'tab-color:none', 'color:#d93025', 'color:none'].every((i) => menuIds.includes(i)));
   const fam = [{ id: 1, windowId: 1, title: 'Work' }, { id: 2, windowId: 1, title: 'Fun' }, { id: 3, windowId: 1, title: 'Work / API' }, { id: 4, windowId: 2, title: 'Work / Docs' }, { id: 5, windowId: 1, title: 'Lost / X' }];

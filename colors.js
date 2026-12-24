@@ -82,6 +82,53 @@ async function setTabColor(tabIds, color) {
   return { done, failed: tabs.length - done };
 }
 
+// The color a tab shows: its own choice, else a matching rule, else an orphaned choice
+// from a previous session whose address matches.
+function effectiveColor(data, tab, cfg) {
+  const entry = data.tabs[tab.id];
+  if (entry) return TH.colorFor(TH.tabUrl(tab), entry.color, cfg.colorRules);
+  const url = TH.tabUrl(tab);
+  const orphan = (data.orphans || []).find((e) => TH.urlKey(e.url) === TH.urlKey(url));
+  return TH.colorFor(url, orphan ? orphan.color : undefined, cfg.colorRules);
+}
+
+// Favorite N on the keyboard: paint the active tab with that favorite.
+async function colorActiveTab(color) {
+  const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  if (!tab) return { error: 'No active tab.' };
+  return setTabColor([tab.id], color);
+}
+
+// Jump-N on the keyboard: focus the next tab showing that favorite's color, wrapping around.
+async function jumpToColor(color) {
+  const want = TH.hexColor(color);
+  if (!want) return { error: 'No such color.' };
+  const cfg = await readConfig();
+  const tabs = (await chrome.tabs.query({})).sort((a, b) => a.windowId - b.windowId || a.index - b.index);
+  const matches = [];
+  for (const tab of tabs) {
+    const { eff } = await withColors((data) => ({ eff: effectiveColor(data, tab, cfg) }));
+    if (eff && eff.toLowerCase() === want) matches.push(tab);
+  }
+  if (!matches.length) return { found: 0 };
+  const active = matches.findIndex((t) => t.active);
+  const next = matches[(active + 1) % matches.length];
+  await focusTab(next.id, next.windowId);
+  return { found: matches.length };
+}
+
+// color-favorite-1..4 paint the active tab; color-jump-1..4 leap to the next tab of that color.
+chrome.commands.onCommand.addListener((name) => {
+  const fav = /^color-(favorite|jump)-(\d)$/.exec(name || '');
+  if (!fav) return;
+  readConfig().then(async (cfg) => {
+    const color = cfg.colorFavorites[Number(fav[2]) - 1];
+    if (!color) return;
+    if (fav[1] === 'favorite') await colorActiveTab(color);
+    else await jumpToColor(color);
+  }).catch(() => {});
+});
+
 // Only tabs with something to say are touched, so browsing costs nothing until color is used.
 async function colorOnUpdate(tab) {
   const cfg = await readConfig();

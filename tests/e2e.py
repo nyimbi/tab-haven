@@ -1117,8 +1117,14 @@ async def check_merge_groups(b: Browser, base: str) -> None:
 
 async def check_archive_shortcut(b: Browser, base: str) -> None:
 	# The key press itself cannot be automated; the command's handler is called directly.
-	keys = {c['name']: c['shortcut'] for c in await b.home.evaluate('chrome.commands.getAll()')}
-	assert keys.get('archive-and-next'), keys
+	commands = await b.home.evaluate('chrome.commands.getAll()')
+	names = {c['name'] for c in commands}
+	assert 'archive-and-next' in names, names
+	# Chrome allows only four suggested shortcuts; they belong to the color favorites.
+	# (macOS reports them as glyphs, e.g. ⌥⇧1, so assert presence, not spelling.)
+	shortcuts = {c['name']: c['shortcut'] for c in commands}
+	assert shortcuts.get('color-favorite-1') and shortcuts.get('color-favorite-4'), shortcuts
+	assert not shortcuts.get('archive-and-next'), shortcuts
 	win = await b.home.evaluate('async u => (await chrome.windows.create({url: u, focused: true})).id', [f'{base}?sk={n}' for n in 'abcde'])
 	await b.home.wait_for_timeout(1500)
 	ids = {t['url'].split('sk=')[-1]: t['id'] for t in await b.tabs() if '?sk=' in t['url']}
@@ -1296,7 +1302,14 @@ async def check_review_fixes(b: Browser, base: str) -> None:
 	await ev('() => updateBadges()')
 	await ev('() => seenQueue(() => 0)')
 	assert time.time() - before < 25, f'{time.time() - before:.0f}s'
-	state = await b.send({'type': 'getState'})
+	# onCreated events can lag the opens on a fast machine; wait for firstSeen to catch up.
+	state = {}
+	for _ in range(50):
+		state = await b.send({'type': 'getState'})
+		burst = [t for t in state['tabs'] if '?burst' in t['url']]
+		if len(burst) == 120 and all(str(t['id']) in state['firstSeen'] for t in burst):
+			break
+		await b.home.wait_for_timeout(200)
 	burst = [t for t in state['tabs'] if '?burst' in t['url']]
 	assert len(burst) == 120 and all(str(t['id']) in state['firstSeen'] for t in burst)
 	stored = await ev('async () => Object.keys(await readFirstSeen()).length')
@@ -1375,6 +1388,27 @@ async def check_tab_color(b: Browser, base: str) -> None:
 	await picker.wait_for_function('() => document.querySelector("#status").textContent === "Saved."')
 	assert (await b.send({'type': 'getState'}))['config']['colorRules'] == []
 	await picker.close()
+
+	# Favorite colors paint the active tab, and jumping lands on the next tab of that color.
+	three = await b.open(base + 'story.html?c3')
+	focus = 'async i => { const t = await chrome.tabs.get(i); await chrome.windows.update(t.windowId, {focused: true}); await chrome.tabs.update(i, {active: true}) }'
+	await ev(focus, three)
+	await ev('() => colorActiveTab("#d93025")')
+	await shows(three, '#d93025')
+	four = await b.open(base + 'story.html?c4')
+	await ev(focus, four)
+	assert (await ev('() => jumpToColor("#d93025")'))['found'] == 1
+	front = await ev('async () => (await chrome.tabs.query({active: true, lastFocusedWindow: true}))[0].url')
+	assert front.endswith('?c3'), front  # the red tab, even though the uncolored tab was in front
+	await ev(focus, three)
+	await ev('() => colorActiveTab("#d93025")')
+	four_of_them = await b.open(base + 'story.html?c5')
+	await ev(focus, four_of_them)
+	await ev('() => colorActiveTab("#d93025")')
+	assert (await ev('() => jumpToColor("#d93025")'))['found'] == 2
+	front = await ev('async () => (await chrome.tabs.query({active: true, lastFocusedWindow: true}))[0].url')
+	assert front.endswith('?c3'), front  # wraps to the first red tab
+	await b.home.evaluate('t => chrome.tabs.remove(t)', [three, four, four_of_them])
 	await page.close()
 
 

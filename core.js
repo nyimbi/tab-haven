@@ -37,6 +37,8 @@
     }
     out.groupRules = TH.normalizeRules(out.groupRules);
     out.colorRules = TH.normalizeColorRules(out.colorRules);
+    out.colorFavorites = (Array.isArray(out.colorFavorites) ? out.colorFavorites : [])
+      .map((c) => TH.hexColor(c)).filter(Boolean).slice(0, 4);
     for (const key of ['dupeWhitelist', 'archiveExclude', 'textExclude']) out[key] = TH.normalizeWhitelist(out[key]);
     return out;
   }
@@ -466,7 +468,9 @@
     const pages = ['http://*/*', 'https://*/*', 'file:///*'];
     const page = (id, title, extra) => ({ id, title, contexts: ['page'], documentUrlPatterns: pages, ...extra });
     const action = (id, title) => ({ id, title, contexts: ['action'] });
-    const colors = Object.entries(TH.TAB_COLORS).map(([name, hex]) => [hex, name]).concat([['custom', 'Custom…'], ['none', 'No color']]);
+    const colors = Object.entries(TH.TAB_COLORS)
+      .map(([name, hex]) => [hex, (TH.COLOR_DOTS[hex] ? TH.COLOR_DOTS[hex] + ' ' : '') + name])
+      .concat([['custom', 'Custom…'], ['none', 'No color']]);
     const snoozes = { later: 'In 3 hours', tomorrow: 'Tomorrow 9:00', monday: 'Monday 9:00', week: 'In a week' };
     // Right-clicking a tab in the strip (Chrome 150 and later; older versions skip these).
     const strip = (id, title, parentId) => ({ id, title, contexts: ['tab'], ...(parentId ? { parentId } : {}) });
